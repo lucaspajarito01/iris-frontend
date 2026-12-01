@@ -7,7 +7,7 @@
  */
 
 import { CONFIG, isDemoModeEnabled } from './config.js';
-import { irisApi, ApiError } from './api.js';
+import { irisApi, ApiError, getConnectionMode } from './api.js';
 
 function round1(value) {
   const n = Number(value);
@@ -362,7 +362,7 @@ export async function fetchDashboardAnalytics(
     prioridadId: filtros.prioridadId || undefined,
   };
 
-  if (isDemoModeEnabled()) {
+  if (isDemoModeEnabled() || getConnectionMode() === 'local') {
     const incidentes = await irisApi.listarIncidentes(cleanQuery);
     return {
       source: 'simulacion-semilla-sql',
@@ -402,11 +402,12 @@ export async function fetchDashboardAnalytics(
       }),
     };
   } catch (err) {
-    // Si /api/v1/analitica/* aún devuelve 404 (INC-16 pendiente en backend), calcular sobre filas SQL reales de GET /incidentes
-    if (err instanceof ApiError && err.status === 404) {
+    // Si /api/v1/analitica/* devuelve 404 o el servicio central no está levantado (NETWORK_ERROR),
+    // conmuta limpiamente al listado verificable de incidentes (remoto o autónomo local)
+    if (err instanceof ApiError && (err.status === 404 || err.code === 'NETWORK_ERROR')) {
       const incidentes = await irisApi.listarIncidentes(cleanQuery);
       return {
-        source: 'api-incidentes-sql',
+        source: err.code === 'NETWORK_ERROR' ? 'simulacion-semilla-sql' : 'api-incidentes-sql',
         ...computeAnalyticsFromIncidentes(incidentes, catalogos, { granularidad }),
       };
     }

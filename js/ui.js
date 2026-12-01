@@ -1,19 +1,15 @@
 /**
- * IRIS · Utilidades de Interfaz y Componentes Reutilizables (INC-12 · RNF09)
- * Manipulación segura del DOM contra XSS (createElement, textContent, CSS.escape),
- * componentes reutilizables de alertas, tablas responsivas, skeletons, modales y animaciones rAF.
+ * IRIS · Utilidades de Interfaz, Iconografía Vectorial y Componentes Ejecutivos
+ * Manipulación segura del DOM contra XSS, alertas amigables, tablas estilizadas, modales y contadores rAF.
  */
 
-const SVG_NS = 'http://wwjw.w3.org/2000/svg';
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export function prefersReducedMotion() {
   if (typeof window === 'undefined' || !window.matchMedia) return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/**
- * Creación segura de nodos HTML sin usar innerHTML con entradas de usuario (Prevención XSS).
- */
 export function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
   for (const [key, val] of Object.entries(attrs || {})) {
@@ -73,6 +69,67 @@ export function svgEl(tag, attrs = {}, children = []) {
   return node;
 }
 
+/**
+ * Crea iconos vectoriales limpios estilo Liquid-Glass Executive.
+ */
+export function createIcon(name = 'grid', size = 18) {
+  const paths = {
+    grid: [
+      svgEl('rect', { x: '3', y: '3', width: '7', height: '7', rx: '2' }),
+      svgEl('rect', { x: '14', y: '3', width: '7', height: '7', rx: '2' }),
+      svgEl('rect', { x: '3', y: '14', width: '7', height: '7', rx: '2' }),
+      svgEl('rect', { x: '14', y: '14', width: '7', height: '7', rx: '2' }),
+    ],
+    alert: [
+      svgEl('path', { d: 'M12 9v4' }),
+      svgEl('path', { d: 'M12 17h.01' }),
+      svgEl('path', { d: 'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z' }),
+    ],
+    check: [
+      svgEl('circle', { cx: '12', cy: '12', r: '9' }),
+      svgEl('path', { d: 'm8.5 12.5 2.3 2.3 4.8-5.1' }),
+    ],
+    clock: [
+      svgEl('circle', { cx: '12', cy: '12', r: '9' }),
+      svgEl('path', { d: 'M12 7v5l3.2 2' }),
+    ],
+    layers: [
+      svgEl('path', { d: 'm12 3 9 4.5-9 4.5-9-4.5L12 3z' }),
+      svgEl('path', { d: 'm3 12 9 4.5 9-4.5' }),
+      svgEl('path', { d: 'm3 16.5 9 4.5 9-4.5' }),
+    ],
+    spark: [
+      svgEl('path', { d: 'm12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z' }),
+      svgEl('path', { d: 'M19 16v4' }),
+      svgEl('path', { d: 'M17 18h4' }),
+    ],
+    book: [
+      svgEl('path', { d: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20' }),
+      svgEl('path', { d: 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z' }),
+    ],
+    trend: [
+      svgEl('path', { d: 'm3 17 6-6 4 4 8-8' }),
+      svgEl('path', { d: 'M15 7h6v6' }),
+    ],
+  };
+
+  return svgEl(
+    'svg',
+    {
+      width: String(size),
+      height: String(size),
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '1.85',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+    },
+    paths[name] || paths.grid,
+  );
+}
+
 export function clearContainer(container) {
   if (!container) return;
   while (container.firstChild) {
@@ -89,9 +146,6 @@ export function escapeXml(value) {
     .replace(/'/g, '&apos;');
 }
 
-/* ==========================================================================
-   Formato de Fechas, Duraciones y Etiquetas Semánticas
-   ========================================================================== */
 export function formatDateTime(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -131,7 +185,7 @@ export function computeResolutionHours(fechaCreacion, fechaResolucion) {
 }
 
 export function createStatusBadge(nombre = '') {
-  const clean = String(nombre || 'Desconocido');
+  const clean = String(nombre || 'Pendiente');
   const norm = clean.toLowerCase();
   let variant = 'neutral';
   if (norm.includes('abierto') || norm.includes('pendiente')) variant = 'open';
@@ -157,9 +211,6 @@ export function createPriorityBadge(nombre = '') {
   return el('span', { className: `hud-badge hud-badge--${variant}` }, clean);
 }
 
-/* ==========================================================================
-   Componente Reutilizable de Alerta y Notificación Global (INC-12 · RNF09)
-   ========================================================================== */
 export function createAlert({
   type = 'info',
   title = '',
@@ -170,7 +221,10 @@ export function createAlert({
 } = {}) {
   const detailItems = Array.isArray(details)
     ? details.filter(Boolean).map((d) => {
-        const text = typeof d === 'string' ? d : `${d.campo || d.field ? `${d.campo || d.field}: ` : ''}${d.mensaje || d.message || ''}`;
+        const text =
+          typeof d === 'string'
+            ? d
+            : `${d.mensaje || d.message || ''}`;
         return el('li', { textContent: text });
       })
     : [];
@@ -185,7 +239,7 @@ export function createAlert({
     [
       el('div', { className: 'hud-alert__body' }, [
         title ? el('strong', { className: 'hud-alert__title', textContent: title }) : null,
-        message ? el('p', { className: 'hud-alert__message', textContent: message }) : null,
+        message ? el('p', { className: 'hud-alert__message text-justify', textContent: message }) : null,
         detailItems.length > 0 ? el('ul', { className: 'hud-alert__list' }, detailItems) : null,
         actions.length > 0 ? el('div', { className: 'hud-alert__actions' }, actions) : null,
       ]),
@@ -195,7 +249,7 @@ export function createAlert({
             {
               type: 'button',
               className: 'btn btn--ghost btn--sm',
-              'aria-label': 'Cerrar alerta',
+              'aria-label': 'Cerrar aviso',
               onClick: () => wrapper.remove(),
             },
             '✕',
@@ -208,7 +262,7 @@ export function createAlert({
 
 let toastTimer = null;
 
-export function showToast(message, type = 'success', { durationMs = 4800 } = {}) {
+export function showToast(message, type = 'success', { durationMs = 4500 } = {}) {
   const host = typeof document !== 'undefined' ? document.getElementById('notification-host') : null;
   if (!host) return;
   clearContainer(host);
@@ -239,9 +293,6 @@ export function showToast(message, type = 'success', { durationMs = 4800 } = {})
   }
 }
 
-/* ==========================================================================
-   Estados de Carga (Spinners / Skeletons) y Validación de Formularios
-   ========================================================================== */
 export function setBusy(button, busy, busyLabel = 'Procesando...') {
   if (!button) return;
   if (busy) {
@@ -261,7 +312,7 @@ export function setBusy(button, busy, busyLabel = 'Procesando...') {
   }
 }
 
-export function createSkeletonBlock({ rows = 5, label = 'Cargando datos desde la API...' } = {}) {
+export function createSkeletonBlock({ rows = 5, label = 'Actualizando información...' } = {}) {
   const items = [];
   for (let i = 0; i < rows; i += 1) {
     items.push(
@@ -298,7 +349,7 @@ export function applyFormErrors(formElement, errors = []) {
 
   for (const err of normalized) {
     const rawField = String(err?.campo || err?.field || '').trim();
-    const message = String(err?.mensaje || err?.message || 'Dato inválido.').trim();
+    const message = String(err?.mensaje || err?.message || 'Dato no válido.').trim();
     if (!rawField) continue;
 
     const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(rawField) : rawField;
@@ -318,24 +369,20 @@ export function applyFormErrors(formElement, errors = []) {
   }
 }
 
-/* ==========================================================================
-   Componente Reutilizable de Tabla Responsiva (INC-12)
-   Soporta escritorio tabular y apilado etiquetado automático en móvil (390px)
-   ========================================================================== */
 export function createDataTable({
   columns = [],
   rows = [],
-  emptyTitle = 'Sin registros para mostrar',
-  emptyMessage = 'Ajusta los filtros activos o registra un nuevo elemento.',
+  emptyTitle = 'No hay registros disponibles',
+  emptyMessage = 'Puedes ajustar los criterios de búsqueda o agregar un nuevo registro.',
   emptyAction = null,
   caption = '',
   onRowClick = null,
 } = {}) {
   if (!Array.isArray(rows) || rows.length === 0) {
     return el('div', { className: 'hud-empty-state', role: 'status' }, [
-      el('div', { className: 'hud-empty-state__icon', 'aria-hidden': 'true' }, '◈'),
+      el('div', { className: 'hud-empty-state__icon', 'aria-hidden': 'true' }, [createIcon('layers', 28)]),
       el('h3', { className: 'hud-empty-state__title', textContent: emptyTitle }),
-      el('p', { className: 'hud-empty-state__desc', textContent: emptyMessage }),
+      el('p', { className: 'hud-empty-state__desc text-justify', textContent: emptyMessage }),
       emptyAction ? el('div', { className: 'hud-empty-state__action' }, [emptyAction]) : null,
     ]);
   }
@@ -386,9 +433,6 @@ export function createDataTable({
   ]);
 }
 
-/* ==========================================================================
-   Gestor de Modales Accesibles (Escape + Retorno de Foco)
-   ========================================================================== */
 let previousFocusedElement = null;
 let activeKeyHandler = null;
 
@@ -423,7 +467,7 @@ export function openModal({ title, subtitle = '', content, footer = null, size =
     {
       type: 'button',
       className: 'btn btn--ghost btn--icon',
-      'aria-label': 'Cerrar ventana modal',
+      'aria-label': 'Cerrar ventana',
       onClick: closeModal,
     },
     '✕',
@@ -473,9 +517,6 @@ export function openModal({ title, subtitle = '', content, footer = null, size =
   if (firstFocusable) firstFocusable.focus();
 }
 
-/* ==========================================================================
-   Animación de Contadores en un Único Bucle requestAnimationFrame (60 FPS)
-   ========================================================================== */
 export function animateCounter(element, targetValue, { decimals = 0, suffix = '', prefix = '', duration = 520 } = {}) {
   if (!element) return;
   const finalVal = Number(targetValue);
@@ -489,9 +530,10 @@ export function animateCounter(element, targetValue, { decimals = 0, suffix = ''
     return;
   }
 
-  const start = performance.now();
+  let start = null;
   function frame(now) {
-    const progress = Math.min(1, (now - start) / duration);
+    if (start === null) start = now;
+    const progress = Math.min(1, Math.max(0, (now - start) / duration));
     const eased = 1 - Math.pow(1 - progress, 3);
     const current = finalVal * eased;
     element.textContent = `${prefix}${current.toFixed(decimals)}${suffix}`;

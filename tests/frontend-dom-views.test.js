@@ -1,6 +1,9 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { buildSeedStore, SEMILLA_FIJA } from '../js/seed-fallback.js';
 import { renderDashboardView } from '../js/views/dashboard.view.js';
@@ -265,28 +268,24 @@ describe('Validación Funcional de Vistas DOM, Enrutador y Gráficos SVG', () =>
     await renderDashboardView(host, {
       catalogos: store.catalogos,
       navigateTo: () => {},
-      openApiConfigModal: () => {},
-      enableDemoAndReload: () => {},
-      disableDemoAndReload: () => {},
     });
 
-    const svgs = host.querySelectorAll('svg');
-    assert.equal(svgs.length, 4, 'Deben renderizarse los 4 gráficos interactivos SVG');
+    const chartSvgs = host.querySelectorAll('.chart-svg');
+    assert.equal(chartSvgs.length, 4, 'Deben renderizarse los 4 gráficos interactivos SVG');
     const fullText = host.textContent;
     assert.ok(fullText.includes('150'), 'Debe mostrar 150 incidentes totales');
     assert.ok(fullText.includes('70.0%'), 'Debe mostrar 70.0% de tasa de resolución');
+    assert.ok(!fullText.includes('localhost:3000'), 'No debe exponer URLs técnicas');
+    assert.ok(!fullText.includes('/api/v1'), 'No debe exponer rutas internas');
   });
 
-  it('3. Monta vistas de Incidentes, Base de Conocimiento (INC-20) y Asistente IA con tablas y formularios conectados', async () => {
+  it('3. Monta vistas de Incidentes, Base de Conocimiento (INC-20) y Asistente IA (INC-26) sin exponer rutas ni jerga', async () => {
     const incHost = document.createElement('main');
     await renderIncidentesView(incHost, {
       catalogos: store.catalogos,
       query: {},
       navigateTo: () => {},
       refreshSidebarCounts: async () => {},
-      openApiConfigModal: () => {},
-      enableDemoAndReload: () => {},
-      disableDemoAndReload: () => {},
     });
     assert.equal(incHost.querySelectorAll('table').length, 1);
     assert.ok(incHost.textContent.includes('#150'));
@@ -295,21 +294,27 @@ describe('Validación Funcional de Vistas DOM, Enrutador y Gráficos SVG', () =>
     await renderConocimientoView(kbHost, {
       catalogos: store.catalogos,
       refreshSidebarCounts: async () => {},
-      openApiConfigModal: () => {},
-      enableDemoAndReload: () => {},
-      disableDemoAndReload: () => {},
     });
     assert.equal(kbHost.querySelectorAll('table').length, 1);
     assert.ok(kbHost.textContent.includes('KB-1'));
-    assert.ok(kbHost.textContent.includes('Fuente RAG'));
+    assert.ok(kbHost.textContent.includes('✓ Verificada'));
 
     const ragHost = document.createElement('main');
     await renderAsistenteView(ragHost, {
       query: { incidenteId: '1' },
-      openApiConfigModal: () => {},
-      enableDemoAndReload: () => {},
-      disableDemoAndReload: () => {},
     });
-    assert.ok(ragHost.textContent.includes('Consulta Semántica y Orientación RAG'));
+    assert.ok(ragHost.textContent.includes('Consulta Inteligente y Orientación Verificada'));
+
+    for (const viewNode of [incHost, kbHost, ragHost]) {
+      const text = viewNode.textContent;
+      assert.ok(!text.includes('localhost:3000'), 'Ninguna vista debe exponer localhost:3000');
+      assert.ok(!text.includes('/api/v1'), 'Ninguna vista debe exponer /api/v1');
+      assert.ok(viewNode.querySelectorAll('.text-justify').length > 0, 'Cada vista debe justificar sus párrafos descriptivos');
+    }
+
+    const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const rawHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+    assert.ok(!rawHtml.includes('localhost:3000'), 'index.html no debe mostrar localhost:3000');
+    assert.ok(!rawHtml.includes('/api/v1'), 'index.html no debe mostrar /api/v1');
   });
 });

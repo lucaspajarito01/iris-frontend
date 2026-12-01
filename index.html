@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="IRIS · Sistema inteligente de análisis de incidentes tecnológicos, base de conocimiento verificada, asistencia RAG y dashboard analítico SQL." />
+  <meta name="description" content="IRIS · Plataforma inteligente de gestión de soporte tecnológico, base de conocimiento verificada y análisis operativo." />
   <meta name="theme-color" content="#06141B" />
-  <title>IRIS · Centro Inteligente de Incidentes y Analítica</title>
+  <title>IRIS · Plataforma Inteligente de Soporte y Analítica</title>
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
@@ -15,15 +15,21 @@
   <div class="app-shell">
     <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
-    <!-- Menú Lateral Interactivo Desplegable (INC-12) -->
-    <aside id="sidebar" class="sidebar" aria-label="Navegación principal de módulos">
+    <!-- Menú Lateral Flotante de Cristal Esmerilado -->
+    <aside id="sidebar" class="sidebar" aria-label="Menú principal">
       <div class="sidebar__top">
         <div class="brand">
           <a href="#/dashboard" class="brand__identity">
-            <span class="brand__orb" aria-hidden="true">IR</span>
+            <span class="brand__emblem" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m12 2 9 4.8-9 4.8-9-4.8L12 2z" />
+                <path d="m3 12 9 4.8 9-4.8" />
+                <path d="m3 17.2 9 4.8 9-4.8" />
+              </svg>
+            </span>
             <span class="brand__text">
               <span class="brand__title">IRIS</span>
-              <span class="brand__tag">Soporte &amp; Analítica IA</span>
+              <span class="brand__tag">Soporte Inteligente</span>
             </span>
           </a>
           <button
@@ -32,82 +38,85 @@
             class="sidebar__collapse-btn"
             aria-expanded="true"
             aria-controls="sidebar"
-            title="Contraer o expandir menú lateral"
+            title="Contraer menú"
           >
             «
           </button>
         </div>
 
-        <nav aria-label="Módulos del sistema">
-          <p class="nav-section-label">Módulos Operativos</p>
+        <nav aria-label="Secciones de la aplicación">
+          <p class="nav-section-label">MENÚ</p>
           <ul class="nav-list">
             <li>
-              <a href="#/dashboard" class="nav-link" data-route="#/dashboard" title="Dashboard Analítico (RF07)">
-                <span class="nav-link__icon" aria-hidden="true">◈</span>
-                <span class="nav-link__content">
-                  <span class="nav-link__title">Dashboard Analítico</span>
-                  <span class="nav-link__sub">KPIs SQL y gráficos JS</span>
+              <a href="#/dashboard" class="nav-link" data-route="#/dashboard" title="Panel General">
+                <span class="nav-link__icon" aria-hidden="true">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="2" />
+                    <rect x="14" y="3" width="7" height="7" rx="2" />
+                    <rect x="3" y="14" width="7" height="7" rx="2" />
+                    <rect x="14" y="14" width="7" height="7" rx="2" />
+                  </svg>
                 </span>
+                <span class="nav-link__title">Panel General</span>
               </a>
             </li>
             <li>
-              <a href="#/incidentes" class="nav-link" data-route="#/incidentes" title="Gestión de Incidentes (RF01)">
-                <span class="nav-link__icon" aria-hidden="true">⚡</span>
-                <span class="nav-link__content">
-                  <span class="nav-link__title">Incidentes</span>
-                  <span class="nav-link__sub">Registro, filtros y estados</span>
+              <a href="#/incidentes" class="nav-link" data-route="#/incidentes" title="Incidentes">
+                <span class="nav-link__icon" aria-hidden="true">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 9v4" />
+                    <path d="M12 17h.01" />
+                    <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                  </svg>
                 </span>
-                <span id="nav-count-incidentes" class="nav-link__count" title="Incidentes abiertos / en progreso">—</span>
+                <span class="nav-link__title">Incidentes</span>
+                <span id="nav-count-incidentes" class="nav-link__count" title="Casos en atención">—</span>
               </a>
             </li>
             <li>
-              <a href="#/conocimiento" class="nav-link" data-route="#/conocimiento" title="Base de Conocimiento (RF02)">
-                <span class="nav-link__icon" aria-hidden="true">❖</span>
-                <span class="nav-link__content">
-                  <span class="nav-link__title">Base de Conocimiento</span>
-                  <span class="nav-link__sub">Artículos y verificación</span>
+              <a href="#/conocimiento" class="nav-link" data-route="#/conocimiento" title="Conocimiento">
+                <span class="nav-link__icon" aria-hidden="true">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                  </svg>
                 </span>
-                <span id="nav-count-articulos" class="nav-link__count" title="Fuentes activas y verificadas">—</span>
+                <span class="nav-link__title">Conocimiento</span>
+                <span id="nav-count-articulos" class="nav-link__count" title="Guías verificadas">—</span>
               </a>
             </li>
             <li>
-              <a href="#/asistente" class="nav-link" data-route="#/asistente" title="Asistente Inteligente RAG (RF04/RF05/RF08)">
-                <span class="nav-link__icon" aria-hidden="true">✦</span>
-                <span class="nav-link__content">
-                  <span class="nav-link__title">Asistente IA (RAG)</span>
-                  <span class="nav-link__sub">Orientación, fuentes y rating</span>
+              <a href="#/asistente" class="nav-link" data-route="#/asistente" title="Asistente IA">
+                <span class="nav-link__icon" aria-hidden="true">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+                    <path d="M19 16v4" />
+                    <path d="M17 18h4" />
+                  </svg>
                 </span>
+                <span class="nav-link__title">Asistente IA</span>
               </a>
             </li>
           </ul>
         </nav>
       </div>
 
-      <!-- Telemetría de Conexión con Express API -->
+      <!-- Tarjeta Ejecutiva de Operador (Sin rutas ni direcciones expuestas) -->
       <div class="sidebar__bottom">
-        <div class="telemetry-card" role="region" aria-label="Estado de conexión con Express API">
-          <div class="telemetry-card__row">
-            <span style="display:inline-flex;align-items:center;gap:0.45rem;font-weight:700;">
-              <span id="telemetry-dot" class="telemetry-dot" aria-hidden="true"></span>
-              <span id="telemetry-status-text">Verificando API...</span>
+        <div class="operator-card" role="region" aria-label="Estado del centro de soporte">
+          <div class="operator-card__avatar" aria-hidden="true">MS</div>
+          <div class="operator-card__info">
+            <span class="operator-card__name">Mesa de Soporte</span>
+            <span class="operator-card__status">
+              <span id="service-status-dot" class="status-dot" aria-hidden="true"></span>
+              <span id="service-status-text">Servicio en línea</span>
             </span>
-          </div>
-          <div class="telemetry-card__details">
-            <div id="telemetry-api-url" class="telemetry-url">http://localhost:3000/api/v1</div>
-            <div style="display:flex;gap:0.4rem;margin-top:0.5rem;flex-wrap:wrap;">
-              <button id="btn-config-api" type="button" class="btn btn--ghost btn--sm" style="flex:1;">
-                Dirección API
-              </button>
-              <button id="btn-ping-api" type="button" class="btn btn--secondary btn--sm" title="Verificar salud de la API (/health)">
-                Probar
-              </button>
-            </div>
           </div>
         </div>
       </div>
     </aside>
 
-    <!-- Contenedor Principal -->
+    <!-- Contenedor Principal Flotante -->
     <div class="workspace">
       <header class="topbar">
         <div class="topbar__left">
@@ -122,26 +131,30 @@
             ☰
           </button>
           <div class="topbar__titles">
-            <span id="view-eyebrow" class="topbar__eyebrow">IRIS · MÓDULO ANALÍTICO</span>
-            <h1 id="view-heading" class="topbar__heading">Dashboard Analítico</h1>
+            <h1 id="view-heading" class="topbar__heading">Panel General</h1>
+            <p id="view-subtitle" class="topbar__subtitle">Resumen ejecutivo de operaciones, niveles de atención y tendencias de servicio</p>
           </div>
         </div>
 
         <div class="topbar__actions">
-          <button
-            id="topbar-api-pill"
-            type="button"
-            class="api-pill"
-            title="Configurar o verificar dirección de la API Express"
-          >
-            <span id="topbar-dot" class="telemetry-dot" aria-hidden="true"></span>
-            <span id="topbar-api-label" class="api-pill__url">API: localhost:3000/api/v1</span>
-          </button>
-          <button id="btn-refresh-view" type="button" class="btn btn--ghost btn--sm" title="Recargar datos de la vista actual">
-            ↻ Actualizar
-          </button>
+          <form id="global-search-form" class="global-search" role="search">
+            <span class="global-search__icon" aria-hidden="true">⌕</span>
+            <input
+              id="global-search-input"
+              type="search"
+              class="global-search__input"
+              placeholder="Buscar incidentes o áreas..."
+              aria-label="Buscar incidentes"
+            />
+          </form>
           <button id="btn-quick-incidente" type="button" class="btn btn--primary btn--sm">
             + Nuevo Incidente
+          </button>
+          <button id="btn-refresh-view" type="button" class="btn btn--ghost btn--icon" title="Actualizar información" aria-label="Actualizar información">
+            ↻
+          </button>
+          <button id="btn-preferences" type="button" class="btn btn--ghost btn--icon" title="Preferencias" aria-label="Abrir preferencias">
+            ⚙
           </button>
         </div>
       </header>
@@ -149,7 +162,7 @@
       <div id="notification-host" class="notification-host" aria-live="polite"></div>
 
       <main id="main-view" class="main-content" tabindex="-1">
-        <!-- El router SPA monta aquí la vista activa -->
+        <!-- El enrutador monta aquí la sección activa -->
       </main>
     </div>
   </div>

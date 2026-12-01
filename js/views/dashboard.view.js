@@ -1,9 +1,9 @@
 /**
- * IRIS · Vista Dashboard Analítico con Gráficos JS y Filtros Reactivos (INC-24 · RF07 · HU08 · HU09)
- * 4 tarjetas KPI + 4 gráficos interactivos JS + tabla verificable SQL (sin cifras inventadas por IA).
+ * IRIS · Panel General Ejecutivo con Gráficos Interactivos y Filtros Dinámicos
+ * Inspirado en el modelo visual Liquid-Glass Executive, sin jerga ni rutas técnicas expuestas.
  */
 
-import { ROUTES, isDemoModeEnabled } from '../config.js';
+import { ROUTES } from '../config.js';
 import { fetchDashboardAnalytics } from '../analytics-engine.js';
 import {
   createCategoryBarChart,
@@ -17,6 +17,7 @@ import {
   createAlert,
   createDataTable,
   createSkeletonBlock,
+  createIcon,
   animateCounter,
 } from '../ui.js';
 
@@ -25,9 +26,6 @@ export async function renderDashboardView(
   {
     catalogos,
     navigateTo,
-    openApiConfigModal,
-    enableDemoAndReload,
-    disableDemoAndReload,
   },
 ) {
   const state = {
@@ -39,45 +37,77 @@ export async function renderDashboardView(
     preset: 'todo',
   };
 
-  /* ---- 4 Tarjetas Resumen KPI (INC-24) ---- */
+  /* ---- 4 Tarjetas KPI de Cristal Esmerilado ---- */
   const totalValNode = el('div', { className: 'kpi-card__value' }, '0');
-  const totalMetaNode = el('div', { className: 'kpi-card__meta' }, ['Cargando periodo...']);
+  const totalMetaNode = el('div', { className: 'kpi-card__meta' }, ['Actualizando periodo...']);
+  const totalPillNode = el('span', { className: 'kpi-card__pill kpi-card__pill--neutral' }, 'Total');
 
   const rateValNode = el('div', { className: 'kpi-card__value' }, '0.0%');
   const rateBarNode = el('div', { className: 'kpi-progress__bar', style: { width: '0%' } });
-  const rateMetaNode = el('div', { className: 'kpi-card__meta' }, ['0 resueltos de 0']);
+  const rateMetaNode = el('div', { className: 'kpi-card__meta' }, ['Casos solucionados']);
+  const ratePillNode = el('span', { className: 'kpi-card__pill' }, 'Efectividad');
 
   const avgTimeValNode = el('div', { className: 'kpi-card__value' }, '—');
-  const avgTimeMetaNode = el('div', { className: 'kpi-card__meta' }, ['Solo incidentes resueltos']);
+  const avgTimeMetaNode = el('div', { className: 'kpi-card__meta' }, ['Tiempo medio de atención']);
+  const avgPillNode = el('span', { className: 'kpi-card__pill kpi-card__pill--neutral' }, 'Promedio');
 
-  const topCatValNode = el('div', { className: 'kpi-card__value', style: { fontSize: 'clamp(1.15rem, 1.7vw, 1.5rem)' } }, '—');
-  const topCatMetaNode = el('div', { className: 'kpi-card__meta' }, ['Categoría con mayor incidencia']);
+  const topCatValNode = el(
+    'div',
+    { className: 'kpi-card__value', style: { fontSize: 'clamp(1.2rem, 1.75vw, 1.55rem)' } },
+    '—',
+  );
+  const topCatMetaNode = el('div', { className: 'kpi-card__meta' }, ['Mayor volumen del periodo']);
+  const topCatPillNode = el('span', { className: 'kpi-card__pill kpi-card__pill--neutral' }, 'Foco');
 
-  const kpiSection = el('section', { className: 'kpi-grid', 'aria-label': 'Indicadores clave de soporte tecnológico' }, [
+  const kpiSection = el('section', { className: 'kpi-grid', 'aria-label': 'Indicadores principales de atención' }, [
     el('article', { className: 'kpi-card' }, [
-      el('span', { className: 'kpi-card__label' }, 'Total de Incidentes'),
+      el('div', { className: 'kpi-card__top' }, [
+        el('div', { className: 'kpi-card__title-wrap' }, [
+          el('span', { className: 'kpi-card__icon kpi-card__icon--blue' }, [createIcon('layers', 18)]),
+          el('span', { className: 'kpi-card__label' }, 'Total de Incidentes'),
+        ]),
+        totalPillNode,
+      ]),
       totalValNode,
       totalMetaNode,
     ]),
     el('article', { className: 'kpi-card' }, [
-      el('span', { className: 'kpi-card__label' }, 'Tasa de Resolución'),
+      el('div', { className: 'kpi-card__top' }, [
+        el('div', { className: 'kpi-card__title-wrap' }, [
+          el('span', { className: 'kpi-card__icon kpi-card__icon--teal' }, [createIcon('check', 18)]),
+          el('span', { className: 'kpi-card__label' }, 'Tasa de Resolución'),
+        ]),
+        ratePillNode,
+      ]),
       rateValNode,
       el('div', { className: 'kpi-progress', 'aria-hidden': 'true' }, [rateBarNode]),
       rateMetaNode,
     ]),
     el('article', { className: 'kpi-card' }, [
-      el('span', { className: 'kpi-card__label' }, 'Tiempo Promedio Resolución'),
+      el('div', { className: 'kpi-card__top' }, [
+        el('div', { className: 'kpi-card__title-wrap' }, [
+          el('span', { className: 'kpi-card__icon kpi-card__icon--amber' }, [createIcon('clock', 18)]),
+          el('span', { className: 'kpi-card__label' }, 'Tiempo Promedio'),
+        ]),
+        avgPillNode,
+      ]),
       avgTimeValNode,
       avgTimeMetaNode,
     ]),
     el('article', { className: 'kpi-card' }, [
-      el('span', { className: 'kpi-card__label' }, 'Categoría Más Recurrente'),
+      el('div', { className: 'kpi-card__top' }, [
+        el('div', { className: 'kpi-card__title-wrap' }, [
+          el('span', { className: 'kpi-card__icon' }, [createIcon('trend', 18)]),
+          el('span', { className: 'kpi-card__label' }, 'Categoría Recurrente'),
+        ]),
+        topCatPillNode,
+      ]),
       topCatValNode,
       topCatMetaNode,
     ]),
   ]);
 
-  /* ---- Controles de Filtro por Fechas, Categoría y Prioridad (RF07) ---- */
+  /* ---- Controles de Filtro por Fechas, Categoría y Prioridad ---- */
   const inputDesde = el('input', { type: 'date', className: 'field-control', name: 'desde' });
   const inputHasta = el('input', { type: 'date', className: 'field-control', name: 'hasta' });
 
@@ -91,15 +121,14 @@ export async function renderDashboardView(
     ...(catalogos?.prioridades || []).map((p) => el('option', { value: String(p.id) }, p.nombre)),
   ]);
 
-  const sourceBadge = el('span', { className: 'hud-badge' }, 'SQL Verificable');
   const alertHost = el('div', {});
   const chartsHost = el('div', {});
-  const sqlAuditHost = el('div', {});
+  const summaryHost = el('div', {});
 
   const presets = [
     { id: 'todo', label: 'Todo el historial', desde: '', hasta: '' },
-    { id: 'semilla12s', label: 'Periodo Semilla (12 semanas)', desde: '2026-08-31', hasta: '2026-11-23' },
-    { id: 'oct-nov', label: 'Últimas 4 semanas (Oct–Nov)', desde: '2026-10-26', hasta: '2026-11-23' },
+    { id: 'trimestre', label: 'Últimas 12 semanas', desde: '2026-08-31', hasta: '2026-11-23' },
+    { id: 'mes', label: 'Últimas 4 semanas', desde: '2026-10-26', hasta: '2026-11-23' },
     { id: 'sep', label: 'Septiembre 2026', desde: '2026-09-01', hasta: '2026-09-30' },
   ];
 
@@ -141,31 +170,13 @@ export async function renderDashboardView(
   async function loadDashboard() {
     clearContainer(alertHost);
     clearContainer(chartsHost);
-    clearContainer(sqlAuditHost);
+    clearContainer(summaryHost);
 
     chartsHost.appendChild(
       el('div', { className: 'hud-panel' }, [
-        createSkeletonBlock({ rows: 5, label: 'Calculando indicadores analíticos SQL...' }),
+        createSkeletonBlock({ rows: 5, label: 'Actualizando métricas operativas...' }),
       ]),
     );
-
-    if (isDemoModeEnabled()) {
-      alertHost.appendChild(
-        createAlert({
-          type: 'warning',
-          title: 'Modo Simulación Local activo · Dataset Semilla Determinista (20260831)',
-          message:
-            'Los indicadores reflejan exactamente los 150 incidentes, 70.0% de tasa de resolución y 12 semanas del generador SQL oficial.',
-          actions: [
-            el(
-              'button',
-              { type: 'button', className: 'btn btn--secondary btn--sm', onClick: disableDemoAndReload },
-              'Conectar a Express API Real',
-            ),
-          ],
-        }),
-      );
-    }
 
     try {
       const data = await fetchDashboardAnalytics(
@@ -179,31 +190,20 @@ export async function renderDashboardView(
         { granularidad: state.granularidad },
       );
 
-      // Etiqueta de trazabilidad del origen de datos (RNF06)
-      if (data.source === 'api-analitica-sql') {
-        sourceBadge.textContent = '✓ Origen: Endpoints SQL /api/v1/analitica/*';
-        sourceBadge.className = 'hud-badge hud-badge--resolved';
-      } else if (data.source === 'api-incidentes-sql') {
-        sourceBadge.textContent = '✓ Origen: Filas SQL Reales /api/v1/incidentes';
-        sourceBadge.className = 'hud-badge hud-badge--open';
-      } else {
-        sourceBadge.textContent = '◈ Origen: Semilla SQL Determinista (20260831)';
-        sourceBadge.className = 'hud-badge hud-badge--progress';
-      }
-
-      // Actualizar las 4 tarjetas resumen
       const { resumen } = data;
       animateCounter(totalValNode, resumen.totalIncidentes);
+      totalPillNode.textContent = `${resumen.pendientes} en curso`;
       clearContainer(totalMetaNode);
       totalMetaNode.appendChild(
-        el('span', { textContent: `${resumen.resueltos} resueltos · ${resumen.pendientes} abiertos/en curso` }),
+        el('span', { textContent: `${resumen.resueltos} finalizados · ${resumen.pendientes} activos` }),
       );
 
       animateCounter(rateValNode, resumen.tasaResolucionPct, { decimals: 1, suffix: '%' });
       rateBarNode.style.width = `${Math.min(100, Math.max(0, resumen.tasaResolucionPct))}%`;
+      ratePillNode.textContent = resumen.tasaResolucionPct >= 70 ? 'Óptimo' : 'En seguimiento';
       clearContainer(rateMetaNode);
       rateMetaNode.appendChild(
-        el('span', { textContent: `${resumen.resueltos} cerrados/resueltos sobre ${resumen.totalIncidentes}` }),
+        el('span', { textContent: `${resumen.resueltos} casos resueltos de ${resumen.totalIncidentes}` }),
       );
 
       if (resumen.tiempoPromedioHoras !== null) {
@@ -213,26 +213,36 @@ export async function renderDashboardView(
       }
       clearContainer(avgTimeMetaNode);
       avgTimeMetaNode.appendChild(
-        el('span', { textContent: `Calculado en ${resumen.incidentesConResolucion} incidentes resueltos` }),
+        el('span', { textContent: `Promedio sobre ${resumen.incidentesConResolucion} casos cerrados` }),
       );
 
       if (resumen.categoriaRecurrente) {
         topCatValNode.textContent = resumen.categoriaRecurrente.categoria;
+        topCatPillNode.textContent = `${resumen.categoriaRecurrente.porcentaje.toFixed(0)}%`;
         clearContainer(topCatMetaNode);
         topCatMetaNode.appendChild(
           el('span', {
-            textContent: `${resumen.categoriaRecurrente.total} incidentes (${resumen.categoriaRecurrente.porcentaje.toFixed(1)}%)`,
+            textContent: `${resumen.categoriaRecurrente.total} solicitudes registradas en el área`,
           }),
         );
       } else {
-        topCatValNode.textContent = 'Sin datos';
+        topCatValNode.textContent = 'Sin casos';
+        topCatPillNode.textContent = '0%';
         clearContainer(topCatMetaNode);
-        topCatMetaNode.appendChild(el('span', { textContent: '0 incidentes en el filtro activo' }));
+        topCatMetaNode.appendChild(el('span', { textContent: 'Sin incidencias en el filtro seleccionado' }));
       }
 
-      // Renderizar los 4 gráficos interactivos JS
+      /* ---- Grilla Bento de 4 Visualizaciones Ejecutivas ---- */
       clearContainer(chartsHost);
-      const grid = el('section', { className: 'charts-grid', 'aria-label': 'Gráficos interactivos del dashboard' }, [
+
+      const topBento = el('section', { className: 'dashboard-bento', 'aria-label': 'Tendencia e incidencia por categoría' }, [
+        createTrendLineChart(data.tendencia, {
+          granularidad: state.granularidad,
+          onGranularityChange: (nextGran) => {
+            state.granularidad = nextGran;
+            loadDashboard();
+          },
+        }),
         createCategoryBarChart(data.porCategoria, {
           onSelectCategory: (catId) => {
             if (!catId) return;
@@ -242,13 +252,9 @@ export async function renderDashboardView(
             loadDashboard();
           },
         }),
-        createTrendLineChart(data.tendencia, {
-          granularidad: state.granularidad,
-          onGranularityChange: (nextGran) => {
-            state.granularidad = nextGran;
-            loadDashboard();
-          },
-        }),
+      ]);
+
+      const bottomGrid = el('section', { className: 'charts-grid', style: { marginTop: '1.15rem' }, 'aria-label': 'Prioridades y tiempos de solución' }, [
         createPriorityDistributionChart(data.porPrioridad, {
           onSelectPriority: (prioId) => {
             if (!prioId) return;
@@ -260,12 +266,12 @@ export async function renderDashboardView(
         }),
         createResolutionTimeChart(data.tiempoPromedioPorCategoria, resumen.tiempoPromedioHoras),
       ]);
-      chartsHost.appendChild(grid);
 
-      // Tabla resumen cruzada para contraste directo con consultas SQL (Prueba Funcional #4 y #5 · RNF06)
-      const timeByCat = new Map(
-        data.tiempoPromedioPorCategoria.map((t) => [t.categoriaId, t]),
-      );
+      chartsHost.appendChild(topBento);
+      chartsHost.appendChild(bottomGrid);
+
+      /* ---- Resumen Ejecutivo Consolidado por Área ---- */
+      const timeByCat = new Map(data.tiempoPromedioPorCategoria.map((t) => [t.categoriaId, t]));
       const auditRows = data.porCategoria.map((cat) => {
         const t = timeByCat.get(cat.categoriaId);
         return {
@@ -275,22 +281,22 @@ export async function renderDashboardView(
         };
       });
 
-      sqlAuditHost.appendChild(
+      summaryHost.appendChild(
         el('section', { className: 'hud-panel' }, [
           el('div', { className: 'section-header' }, [
             el('div', {}, [
-              el('h3', { className: 'section-header__title' }, 'Matriz de Verificabilidad Analítica por Categoría (RNF06)'),
+              el('h3', { className: 'section-header__title' }, 'Desempeño Detallado por Área Tecnológica'),
               el(
                 'p',
-                { className: 'section-header__desc' },
-                'Contraste tabular exacto contra consultas SQL: frecuencia, porcentaje y tiempo promedio de resolución.',
+                { className: 'section-header__desc text-justify' },
+                'Comparativa consolidada de volumen de solicitudes recibidas, participación porcentual, casos solucionados y tiempo medio de respuesta en cada área de soporte.',
               ),
             ]),
             el(
               'button',
               {
                 type: 'button',
-                className: 'btn btn--ghost btn--sm',
+                className: 'btn btn--secondary btn--sm',
                 onClick: () =>
                   navigateTo(ROUTES.INCIDENTES, {
                     categoriaId: state.categoriaId || undefined,
@@ -299,32 +305,32 @@ export async function renderDashboardView(
                     hasta: state.hasta || undefined,
                   }),
               },
-              'Ver registros en Incidentes →',
+              'Ver listado de casos →',
             ),
           ]),
           createDataTable({
-            caption: 'Desglose analítico verificable por categoría',
+            caption: 'Desempeño operativo por categoría',
             rows: auditRows,
             columns: [
-              { key: 'categoria', label: 'Categoría Tecnológica' },
+              { key: 'categoria', label: 'Área Tecnológica' },
               {
                 key: 'total',
-                label: 'Frecuencia',
-                render: (r) => el('strong', { style: { fontFamily: 'var(--font-mono)' }, textContent: String(r.total) }),
+                label: 'Solicitudes',
+                render: (r) => el('strong', { textContent: String(r.total) }),
               },
               {
                 key: 'porcentaje',
-                label: '% del Periodo',
+                label: 'Participación',
                 render: (r) => `${r.porcentaje.toFixed(1)}%`,
               },
               {
                 key: 'incidentesResueltos',
-                label: 'Resueltos',
+                label: 'Solucionados',
                 render: (r) => String(r.incidentesResueltos),
               },
               {
                 key: 'horasPromedio',
-                label: 'Tiempo Medio Resolución',
+                label: 'Tiempo Promedio',
                 align: 'right',
                 render: (r) => (r.incidentesResueltos > 0 ? `${r.horasPromedio.toFixed(1)} h` : '—'),
               },
@@ -334,26 +340,15 @@ export async function renderDashboardView(
       );
     } catch (err) {
       clearContainer(chartsHost);
-      const actions = [
-        el('button', { type: 'button', className: 'btn btn--secondary btn--sm', onClick: loadDashboard }, '↻ Reintentar'),
-        el('button', { type: 'button', className: 'btn btn--ghost btn--sm', onClick: openApiConfigModal }, 'Configurar Dirección API'),
-      ];
-      if (err.code === 'NETWORK_ERROR') {
-        actions.push(
-          el(
-            'button',
-            { type: 'button', className: 'btn btn--primary btn--sm', onClick: enableDemoAndReload },
-            'Activar Simulación Local (Semilla)',
-          ),
-        );
-      }
       alertHost.appendChild(
         createAlert({
           type: 'error',
-          title: 'No se pudieron cargar los indicadores analíticos',
+          title: 'Revisa el rango seleccionado',
           message: err.message,
           details: err.errors || [],
-          actions,
+          actions: [
+            el('button', { type: 'button', className: 'btn btn--secondary btn--sm', onClick: resetAllFilters }, 'Restablecer filtros'),
+          ],
         }),
       );
     }
@@ -378,32 +373,31 @@ export async function renderDashboardView(
   const filterSection = el('section', { className: 'hud-panel' }, [
     el('div', { className: 'section-header' }, [
       el('div', {}, [
-        el('h2', { className: 'section-header__title' }, 'Filtros Analíticos en Tiempo Real (RF07)'),
+        el('h2', { className: 'section-header__title' }, 'Exploración de Indicadores Operativos'),
         el(
           'p',
-          { className: 'section-header__desc' },
-          'Filtra por rango de fechas, categoría y prioridad. Ninguna cifra es estimada ni inventada por modelos de IA.',
+          { className: 'section-header__desc text-justify' },
+          'Selecciona un periodo, categoría o nivel de urgencia para analizar en tiempo real el comportamiento de las solicitudes tecnológicas y los tiempos de respuesta del equipo.',
         ),
       ]),
-      sourceBadge,
+      el('div', { className: 'chip-group' }, presetBtns),
     ]),
-    el('div', { className: 'chip-group', style: { marginBottom: '0.9rem' } }, presetBtns),
     el('div', { className: 'filters-bar' }, [
-      el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Fecha inicial (Desde)'), inputDesde]),
-      el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Fecha final (Hasta)'), inputHasta]),
+      el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Desde'), inputDesde]),
+      el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Hasta'), inputHasta]),
       el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Categoría'), selectCategoria]),
       el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Prioridad'), selectPrioridad]),
       el('div', { className: 'field-group' }, [
-        el('button', { type: 'button', className: 'btn btn--ghost', onClick: resetAllFilters }, 'Restablecer filtros'),
+        el('button', { type: 'button', className: 'btn btn--ghost', onClick: resetAllFilters }, 'Limpiar filtros'),
       ]),
     ]),
   ]);
 
+  container.appendChild(kpiSection);
   container.appendChild(filterSection);
   container.appendChild(alertHost);
-  container.appendChild(kpiSection);
   container.appendChild(chartsHost);
-  container.appendChild(sqlAuditHost);
+  container.appendChild(summaryHost);
 
   await loadDashboard();
 }
