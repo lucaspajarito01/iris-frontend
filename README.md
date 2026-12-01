@@ -2,47 +2,51 @@
 
 Aplicación web modular construida en **HTML5, CSS3 y JavaScript puro (ES2022+ sin dependencias externas)** bajo el modelo visual **Ejecutivo Liquid-Glass**, diseñada como interfaz oficial orientada al cliente dentro del ecosistema **IRIS** (`Frontend → Express API REST → MySQL 8 / n8n / Qdrant / Gemini`).
 
-> **Seguridad Perimetral y Experiencia Limpia (`RNF01`):** Este repositorio jamás almacena claves secretas, nunca invoca directamente a `n8n`, `Qdrant` ni proveedores de IA desde el navegador, y nunca expone rutas internas ni direcciones técnicas (`http://localhost:3000/api/v1`) en la interfaz visible del usuario.
+> **Seguridad Perimetral y Experiencia Limpia (`RNF01`):** Este repositorio jamás almacena claves secretas, nunca invoca directamente a `n8n`, `Qdrant` ni proveedores de IA desde el navegador, y nunca expone rutas internas ni direcciones técnicas (`http://localhost:3000/api/v1`) en la interfaz visible del usuario. Todas las peticiones autenticadas viajan con `credentials: 'include'` mediante cookie `httpOnly`.
 
 ---
 
-## Modelo Visual Liquid-Glass y Paleta Corporativa Oficial
+## Modelo Visual Liquid-Glass, Tema Dual y Paleta Oficial
 
-La interfaz emplea contenedores flotantes de cristal esmerilado (`backdrop-filter: blur(22px)`), botones de navegación en píldora elevada, justificación editorial de textos (`text-align: justify`) y los **6 colores oficiales** del proyecto:
+La interfaz emplea contenedores flotantes de cristal esmerilado (`backdrop-filter: blur(22px)`), botones de navegación en píldora elevada, justificación editorial de textos (`text-align: justify`), **Modo Oscuro / Modo Claro** y los **6 colores oficiales** del proyecto:
 
-| Variable CSS | Hexadecimal | Aplicación Visual |
-|---|---|---|
-| `--iris-c1` | `#06141B` | Fondo profundo base (*Abyss*), controles de entrada y pistas de gráficos |
-| `--iris-c2` | `#11212D` | Contenedores flotantes esmerilados (*Obsidian*), menú lateral y ventanas modales |
-| `--iris-c3` | `#253745` | Píldoras de menú (*Slate Dark*), tarjetas interiores y cabeceras de tabla |
-| `--iris-c4` | `#4A5C6A` | Bordes esmerilados (*Steel*), divisores sutiles y rejillas de referencia |
-| `--iris-c5` | `#9BA8AB` | Texto secundario (*Mist*), subtítulos, leyendas y metadatos |
-| `--iris-c6` | `#CCD0CF` | Texto primario de alto contraste (*Ice*), cifras KPI y títulos principales |
+| Variable CSS | Hexadecimal | Aplicación en Modo Oscuro | Aplicación en Modo Claro (`body.theme-light`) |
+|---|---|---|---|
+| `--iris-c1` | `#06141B` | Fondo profundo base (*Abyss*) y pistas de gráficos | Texto primario nítido, encabezados y contrastes fuertes |
+| `--iris-c2` | `#11212D` | Contenedores flotantes esmerilados, menú lateral y modales | Botones primarios, píldoras activas y cabecera hero |
+| `--iris-c3` | `#253745` | Píldoras de menú, tarjetas interiores y cabeceras de tabla | Texto secundario, subtítulos y etiquetas de formulario |
+| `--iris-c4` | `#4A5C6A` | Bordes esmerilados, divisores sutiles y rejillas | Bordes técnicos, divisores y acentos medios |
+| `--iris-c5` | `#9BA8AB` | Texto secundario, subtítulos, leyendas y metadatos | Superficies intermedias, gradientes suaves y fondos de apoyo |
+| `--iris-c6` | `#CCD0CF` | Texto primario de alto contraste, cifras KPI y títulos | Lienzo diurno principal y superficies claras esmeriladas |
 
 ---
 
-## Módulos y Capacidades Implementadas (`INC-12` · `INC-20` · `INC-24` · `INC-26` · `INC-32`)
+## Control de Acceso, Login y Tres Interfaces por Rol
 
-1. **Arquitectura Flotante, Menú Lateral Estilizado y Respaldo Transparente (`INC-12`):**
-   - Menú lateral flotante colapsable a riel compacto de iconos en escritorio (`>= 1024px`) y cajón deslizable con cierre por tecla `Escape` o *backdrop* en pantallas medianas y móviles (`< 1024px`).
-   - Enrutador SPA por hash (`#/dashboard`, `#/incidentes`, `#/conocimiento`, `#/asistente`), buscador rápido superior y tarjeta de estado operativo (*Servicio en línea* / *Modo autónomo activo*) libre de URLs técnicas.
-   - Cliente HTTP centralizado (`js/api.js`) con clase `ApiError`, manejo de `429 Retry-After`, validación accesible (`aria-invalid="true"`) y conmutación automática transparente hacia la semilla verificable (`20260831`) cuando se evalúa sin servidor activo.
+1. **Autenticación y Registro (`#/login`):**
+   - Pantalla de ingreso y creación de cuentas conectada a `/api/v1/auth/login`, `/api/v1/auth/registro`, `/api/v1/auth/yo` y `/api/v1/auth/logout` con cookie de sesión `httpOnly`.
+   - Guardián de rutas en `js/app.js` que valida sesión y restringe cada vista según el rol autenticado, con botones de demostración rápida para probar los tres perfiles en entorno local autónomo.
 
-2. **Gestión de Incidentes y Base de Conocimiento (`INC-20` · `RF01` · `RF02`):**
-   - **Incidentes:** Tarjetas resumen en tiempo real, filtros combinables por área, prioridad, estado, rango de fechas y texto libre, alta validada (`POST /api/v1/incidentes`), ficha completa con cálculo automático de horas empleadas y cambio de estado (`PATCH /api/v1/incidentes/:id/estado`).
-   - **Base de Conocimiento:** Catálogo con filtros rápidos, creación y edición de guías (`POST` / `PUT /api/v1/articulos`), activación/verificación inmediata (`PATCH /api/v1/articulos/:id/estado`) y botón de sincronización con el buscador inteligente (`POST /api/v1/articulos/indexar`).
+2. **Interfaz de Usuario (`rol: usuario` → `#/mi-soporte`):**
+   - **Panel de Asistencia:** Envío de solicitudes indicando **título**, **área tecnológica** y **descripción** (el administrador asigna prioridad y estado) junto con seguimiento de estado en tiempo real.
+   - **Asistente IA Integrado:** Consulta directa al Asistente Inteligente dentro de la misma vista para recibir orientación basada en guías verificadas.
+   - **Sugerencias de Guías:** Formulario para documentar incidentes resueltos (descripción, síntomas frecuentes, causa identificada y solución) y enviarlos al panel del administrador para su aprobación o rechazo.
 
-3. **Panel General con Gráficos Ejecutivos en JS + SVG (`INC-24` · `RF07` · `RNF06`):**
-   - **4 Tarjetas KPI:** Total de incidentes, tasa de resolución con barra de progreso, tiempo promedio de atención en horas y categoría más recurrente.
-   - **Grilla Bento con 4 Visualizaciones Interactivas (`js/charts.js`):**
-     1. Curva cúbica suave con área degradada para la evolución semanal ISO o diaria de casos recibidos y solucionados.
-     2. Barras horizontales tipo cápsula para incidencia por categoría (clic para filtrar).
-     3. Anillo segmentado luminoso con leyenda ejecutiva lateral para distribución por prioridad (clic para filtrar).
-     4. Columnas tipo cápsula vertical para tiempo promedio de atención por área tecnológica con línea de media global.
-   - **Cero cifras inventadas (`RNF06`):** Todos los indicadores provienen de consultas SQL verificables (`/api/v1/analitica/*` o agregación exacta sobre `GET /api/v1/incidentes`).
+3. **Interfaz de Técnico / Experto (`rol: tecnico` | `experto` → `#/mi-desempeno`):**
+   - Visualiza únicamente las **solicitudes asignadas a su cuenta**, ordenadas con **las más críticas primero**, con capacidad de actualizar estado y consultar al **Asistente IA**.
+   - **Métricas Propias:** 4 tarjetas KPI y 4 gráficas interactivas de desempeño calculadas exclusivamente sobre sus casos asignados.
+   - Puede aportar nuevas guías al catálogo como sugerencias para revisión administrativa (sin aprobar sugerencias ajenas).
 
-4. **Asistente Inteligente, Historial y Valoración (`INC-26` · `RF04` · `RF05` · `RF08`):**
-   - Orientación paso a paso fundamentada exclusivamente en guías activas y verificadas, bloqueo ante descripciones vacías (`RNF02`), aviso explícito cuando no existen coincidencias suficientes (`HU07`), historial completo de consultas por caso y calificación de `1` a `5` estrellas con comentario opcional.
+4. **Interfaz de Administrador / Jefe de Soporte (`rol: admin` | `jefe_soporte` → `#/dashboard`):**
+   - **Panel General (`#/dashboard` · `INC-24`):** 4 tarjetas KPI, filtros reactivos por fecha, área y prioridad, y 4 gráficos interactivos en JS puro + SVG (curva suave Bézier, barras cápsula, anillo segmentado y tiempos promedio por área).
+   - **Pendientes y Sugerencias de Guías (`#/pendientes`):** Ventana dedicada para revisar solicitudes abiertas/en progreso, asignarles **prioridad** y **estado**, y **aceptar o declinar** sugerencias de guías enviadas por usuarios y técnicos.
+   - **Gestión de Incidentes (`#/incidentes` · `INC-20`):** Bandeja completa ordenada automáticamente por estado activo y criticidad (**Crítica → Alta → Media → Baja** primero), sin selector manual de responsable (asignado automáticamente al administrador único).
+   - **Base de Conocimiento (`#/conocimiento`):** Catálogo de guías verificadas, edición, verificación y sincronización con el buscador inteligente (`POST /api/v1/articulos/indexar`).
+   - **Roles y Áreas Tecnológicas (`#/administracion`):** Asignación de roles por usuario (`usuario`, `tecnico`, `experto`, `jefe_soporte`, `admin`), creación de cuentas técnicas y alta de nuevas áreas tecnológicas.
+   - **Asistente Inteligente (`#/asistente` · `INC-26`):** Orientación paso a paso con fuentes verificadas, historial por caso y calificación de `1` a `5` estrellas.
+
+5. **Ajustes de Perfil y Apariencia (`#/perfil` · todos los roles):**
+   - Actualización de nombre completo, correo electrónico y contraseña, además de conmutador inmediato entre **Modo Oscuro** y **Modo Claro** y cierre seguro de sesión.
 
 ---
 
@@ -50,61 +54,67 @@ La interfaz emplea contenedores flotantes de cristal esmerilado (`backdrop-filte
 
 ```text
 iris-frontend/
-├── index.html                        # Interfaz principal Liquid-Glass libre de rutas expuestas
+├── index.html                        # Shell SPA Liquid-Glass con menú dinámico por rol
 ├── server.mjs                        # Servidor HTTP estático nativo Node.js (puerto 5500 por defecto)
 ├── package.json                      # Scripts start, dev y test (ES Modules, cero dependencias externas)
 ├── .env.example                      # Variables opcionales de puerto y conexión interna al backend
 ├── AI_USAGE.md                       # Registro transparente de herramientas de IA y verificación (HU12)
 ├── css/
-│   └── styles.css                    # Sistema de diseño Liquid-Glass responsive (1512px / 834px / 390px)
+│   └── styles.css                    # Sistema visual Liquid-Glass oscuro/claro responsive (1512 / 834 / 390 px)
 ├── js/
-│   ├── config.js                     # Paleta oficial, preferencias locales y normalización interna de API
-│   ├── api.js                        # Cliente HTTP modular con respaldo autónomo transparente
+│   ├── config.js                     # Paleta oficial, roles, tema, rutas y preferencias locales
+│   ├── api.js                        # Cliente HTTP con credentials: 'include' y respaldo autónomo
 │   ├── ui.js                         # Componentes DOM seguros contra XSS, iconos SVG, tablas y modales
-│   ├── charts.js                     # 4 gráficos ejecutivos en JavaScript puro + SVG (curvas suaves y cápsulas)
-│   ├── analytics-engine.js           # Motor determinista de los 7 indicadores SQL del panel general
-│   ├── seed-fallback.js              # Semilla reproducible (20260831: 150 incidentes y 28 guías)
-│   ├── app.js                        # Enrutador SPA, menú lateral interactivo y preferencias de espacio
+│   ├── charts.js                     # 4 gráficos ejecutivos en JavaScript puro + SVG
+│   ├── analytics-engine.js           # Motor determinista de los 7 indicadores SQL
+│   ├── seed-fallback.js              # Semilla reproducible (20260831: 150 incidentes, 28 guías y cuentas demo)
+│   ├── app.js                        # Enrutador SPA, guardián por rol y navegación lateral dinámica
 │   └── views/
-│       ├── dashboard.view.js         # Panel General ejecutivo con grilla Bento y filtros reactivos
-│       ├── incidentes.view.js        # Bandeja y seguimiento de incidentes tecnológicos
+│       ├── login.view.js             # Acceso y registro de cuentas por rol
+│       ├── perfil.view.js            # Ajustes personales, contraseña y modo claro/oscuro
+│       ├── usuario.view.js           # Portal de usuario: asistencia, IA directa y sugerencia de guías
+│       ├── tecnico.view.js           # Panel de técnico/experto: casos asignados y métricas propias
+│       ├── admin-gestion.view.js     # Pendientes con prioridad, bandeja de guías, roles y áreas
+│       ├── dashboard.view.js         # Panel General ejecutivo con grilla Bento
+│       ├── incidentes.view.js        # Bandeja de incidentes ordenada por criticidad
 │       ├── conocimiento.view.js      # Biblioteca de soluciones verificadas y sincronización
 │       └── asistente.view.js         # Consulta inteligente, historial por caso y valoración 1–5
 └── tests/
-    ├── frontend-unit.test.js         # Pruebas unitarias de paleta, semilla, curvas SVG y servidor estático
+    ├── frontend-unit.test.js         # Pruebas unitarias de paleta, semilla, curvas SVG y control por rol
     ├── frontend-integration.test.js  # Integración E2E contra el contrato OpenAPI 3.1 de iris-backend
-    └── frontend-dom-views.test.js    # Montaje de vistas, justificación editorial y ausencia de URLs técnicas
+    └── frontend-dom-views.test.js    # Montaje de todas las vistas por rol y ausencia de URLs técnicas
 ```
 
 ---
 
-## Instalación y Ejecución Local (Sin Docker · `HU11`)
+## Requisitos e Instalación Local (Sin Docker · `HU11`)
 
-### Requisitos previos
 - **Node.js** `v20.0.0` o superior.
-- **Backend opcional en vivo:** [`lestergarcia711/iris-backend`](https://github.com/lestergarcia711/iris-backend) corriendo en su puerto configurado (el origen `http://localhost:5500` ya se encuentra habilitado en `CORS_ORIGINS`). Si el backend no está encendido, la plataforma opera automáticamente en **Modo autónomo activo** para demostración inmediata.
-
-### Comandos rápidos
+- **Backend asociado:** `iris-backend` ejecutándose en `http://localhost:3000` (`CORS_ORIGINS` autoriza `http://localhost:5500` con `credentials: true`). Si el backend no está encendido, la plataforma opera automáticamente en **Modo autónomo activo**.
 
 ```bash
 # 1. Clonar el repositorio
 git clone https://github.com/lucaspajarito01/iris-frontend.git
 cd iris-frontend
 
-# 2. (Opcional) Configurar variables locales a partir de la plantilla
+# 2. (Opcional) Configurar variables locales
 cp .env.example .env
 
-# 3. Levantar la aplicación web en http://localhost:5500
+# 3. Iniciar la aplicación web en http://localhost:5500
 npm start
 
-# 4. Ejecutar las suites de validación automatizada
+# 4. Ejecutar la suite completa de pruebas automatizadas
 npm test
 ```
 
 ---
 
-## Gobernanza Git y Flujo de Ramas
+## Flujo de Ramas y Convenciones Git
 
 - `main`: Rama estable de entrega final (protegida).
 - `develop`: Rama de integración continua del equipo (protegida).
-- Ramas atómicas de funcionalidades (`feature/INC-*`) validadas con pruebas automatizadas antes de integrarse en `develop`.
+- Ramas atómicas integradas por Pull Request hacia `develop`:
+  - `feature/INC-12-estructura-frontend`, `feature/INC-20-incidentes-conocimiento`, `feature/INC-24-dashboard-analitico`, `feature/INC-26-asistente-experiencia-cliente`
+  - `feature/auth-roles-perfil-tema`: Autenticación, sesión, perfil y tema claro/oscuro.
+  - `feature/interfaces-usuario-tecnico-admin`: Interfaces diferenciadas por rol y administración de pendientes, roles y áreas.
+  - `test/roles-auth-ui`: Pruebas automatizadas por rol, validación visual y documentación actualizada.

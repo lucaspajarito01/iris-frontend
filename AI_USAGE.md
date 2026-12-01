@@ -20,6 +20,7 @@ Documento de trazabilidad exigido por **RNF10 / HU12** y el **Anexo A** del Road
 | 29/11/2026 | `INC-20` | `js/views/incidentes.view.js`, `js/views/conocimiento.view.js` | Formularios validados, tablas interactivas, filtros combinados y conexión al contrato OpenAPI 3.1 de `iris-backend`. | Dev C (Lucas Pajarito) |
 | 29/11/2026 – 01/12/2026 | `INC-24` | `css/styles.css`, `js/charts.js`, `js/analytics-engine.js`, `js/views/dashboard.view.js` | Modelo visual Liquid-Glass inspirado en los mockups de referencia, justificación de textos, aplicación estricta de los 6 colores oficiales y 4 gráficos SVG interactivos. | Dev C (Lucas Pajarito) |
 | 01/12/2026 | `INC-26` · `INC-32` | `js/views/asistente.view.js`, `js/api.js`, `tests/*.test.js`, `README.md` | Pulido de experiencia orientada al cliente final sin exponer URLs ni rutas internas, respaldo local transparente, sincronización de guías y documentación final. | Dev C (Lucas Pajarito) |
+| 01/12/2026 | Auth & Roles | `js/views/login.view.js`, `js/views/perfil.view.js`, `js/views/usuario.view.js`, `js/views/tecnico.view.js`, `js/views/admin-gestion.view.js`, `js/app.js` | Interfaz de login/registro con cookies `httpOnly`, control de acceso por rol, tema claro/oscuro sobre la paleta de 6 colores, paneles específicos de Usuario/Técnico/Admin y pruebas de cobertura. | Dev C (Lucas Pajarito) |
 
 ---
 
