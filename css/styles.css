@@ -1643,3 +1643,240 @@ textarea.field-control {
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   Modo Claro Ejecutivo (Derivado de la misma paleta #06141B – #CCD0CF)
+   ========================================================================== */
+body.theme-light {
+  color-scheme: light;
+  --bg-abyss: #CCD0CF;
+  --bg-surface: #9BA8AB;
+  --bg-panel: #4A5C6A;
+  --border-steel: #4A5C6A;
+  --text-muted: #253745;
+  --text-primary: #06141B;
+
+  --glass-shell: linear-gradient(155deg, rgba(255, 255, 255, 0.86) 0%, rgba(204, 208, 207, 0.92) 100%);
+  --glass-card: linear-gradient(160deg, rgba(255, 255, 255, 0.82) 0%, rgba(204, 208, 207, 0.72) 100%);
+  --glass-pill: linear-gradient(180deg, rgba(204, 208, 207, 0.72) 0%, rgba(155, 168, 171, 0.45) 100%);
+  --glass-pill-active: linear-gradient(135deg, #253745 0%, #11212D 100%);
+  --glass-border: rgba(37, 55, 69, 0.2);
+  --glass-border-strong: rgba(17, 33, 45, 0.36);
+  --glass-highlight: inset 0 1px 1px rgba(255, 255, 255, 0.72);
+  --shadow-float: 0 22px 48px rgba(17, 33, 45, 0.16);
+  --shadow-card: 0 10px 24px rgba(17, 33, 45, 0.1);
+
+  --state-ok: #0e7c61;
+  --state-warn: #9a5d07;
+  --state-danger: #b4232d;
+  --state-info: #165e77;
+
+  background-color: #CCD0CF;
+  background-image:
+    radial-gradient(circle at 12% 16%, rgba(155, 168, 171, 0.55) 0%, transparent 45%),
+    radial-gradient(circle at 86% 14%, rgba(74, 92, 106, 0.22) 0%, transparent 46%),
+    radial-gradient(circle at 74% 84%, rgba(155, 168, 171, 0.48) 0%, transparent 45%);
+}
+
+body.theme-light .brand__emblem {
+  color: #CCD0CF;
+}
+
+body.theme-light .nav-link[aria-current="page"],
+body.theme-light .chip.is-active {
+  color: #CCD0CF;
+}
+
+body.theme-light .nav-link__count {
+  background: rgba(17, 33, 45, 0.14);
+  color: #06141B;
+}
+
+body.theme-light .field-control,
+body.theme-light .global-search__input,
+body.theme-light .detail-block,
+body.theme-light .detail-grid,
+body.theme-light .chart-svg-wrap,
+body.theme-light .chart-tooltip,
+body.theme-light .source-item,
+body.theme-light .star-btn,
+body.theme-light .chip {
+  background: rgba(255, 255, 255, 0.78);
+  color: #06141B;
+}
+
+body.theme-light .kpi-card {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.9) 0%, rgba(204, 208, 207, 0.76) 100%);
+}
+
+body.theme-light .kpi-card__pill {
+  background: rgba(17, 33, 45, 0.1);
+  color: #11212D;
+}
+
+body.theme-light .hud-modal {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96) 0%, rgba(204, 208, 207, 0.98) 100%);
+}
+
+body.theme-light .hud-modal__header {
+  background: rgba(155, 168, 171, 0.28);
+}
+
+body.theme-light .hud-modal__footer {
+  background: rgba(155, 168, 171, 0.2);
+}
+
+body.theme-light .btn--primary {
+  background: linear-gradient(135deg, #11212D 0%, #253745 100%);
+  color: #CCD0CF;
+}
+
+body.theme-light .btn--secondary {
+  background: rgba(37, 55, 69, 0.12);
+  color: #06141B;
+  border-color: rgba(37, 55, 69, 0.24);
+}
+
+/* ==========================================================================
+   Pantalla de Autenticación (Login / Registro) y Ajustes de Perfil
+   ========================================================================== */
+body.is-auth-screen .app-shell {
+  display: block;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+
+body.is-auth-screen .sidebar,
+body.is-auth-screen .topbar {
+  display: none;
+}
+
+body.is-auth-screen .workspace {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+body.is-auth-screen .main-content {
+  padding: 0;
+}
+
+.auth-shell {
+  min-height: calc(100vh - 5rem);
+  display: grid;
+  place-items: center;
+  padding: 1rem 0;
+}
+
+.auth-card {
+  width: min(100%, 920px);
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  background: var(--glass-shell);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--glass-highlight), var(--shadow-float);
+  overflow: hidden;
+}
+
+.auth-hero {
+  padding: clamp(1.6rem, 3vw, 2.4rem);
+  background: linear-gradient(155deg, rgba(37, 55, 69, 0.72) 0%, rgba(17, 33, 45, 0.92) 100%);
+  border-right: 1px solid var(--glass-border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+body.theme-light .auth-hero {
+  background: linear-gradient(155deg, rgba(17, 33, 45, 0.94) 0%, rgba(37, 55, 69, 0.96) 100%);
+  color: #CCD0CF;
+}
+
+body.theme-light .auth-hero .field-hint,
+body.theme-light .auth-hero p {
+  color: #9BA8AB;
+}
+
+.auth-hero__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: fit-content;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  background: rgba(6, 20, 27, 0.45);
+  border: 1px solid rgba(204, 208, 207, 0.22);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #CCD0CF;
+}
+
+.auth-form-pane {
+  padding: clamp(1.6rem, 3vw, 2.4rem);
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  padding: 0.3rem;
+  border-radius: 14px;
+  background: rgba(6, 20, 27, 0.38);
+  border: 1px solid var(--glass-border);
+}
+
+.auth-tab {
+  min-height: 38px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.auth-tab.is-active {
+  background: var(--glass-pill-active);
+  color: #CCD0CF;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.auth-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.theme-toggle-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.15rem;
+  border-radius: var(--radius-md);
+  background: rgba(6, 20, 27, 0.32);
+  border: 1px solid var(--glass-border);
+}
+
+@media (max-width: 820px) {
+  .auth-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .auth-hero {
+    border-right: none;
+    border-bottom: 1px solid var(--glass-border);
+  }
+  .auth-quick-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -16,13 +16,47 @@ export const STORAGE_KEYS = Object.freeze({
   API_BASE_URL: 'iris_api_base_url',
   SIDEBAR_COLLAPSED: 'iris_sidebar_collapsed',
   DEMO_MODE: 'iris_demo_mode',
+  THEME: 'iris_theme',
+  DEMO_SESSION: 'iris_demo_session',
 });
 
+export const ROLES = Object.freeze({
+  ADMIN: 'admin',
+  JEFE_SOPORTE: 'jefe_soporte',
+  TECNICO: 'tecnico',
+  EXPERTO: 'experto',
+  USUARIO: 'usuario',
+});
+
+export function getRoleGroup(rol = '') {
+  const norm = String(rol || '').toLowerCase();
+  if (norm === ROLES.ADMIN || norm === ROLES.JEFE_SOPORTE) return 'admin';
+  if (norm === ROLES.TECNICO || norm === ROLES.EXPERTO) return 'tecnico';
+  return 'usuario';
+}
+
+export function getRoleLabel(rol = '') {
+  const map = {
+    admin: 'Administrador',
+    jefe_soporte: 'Jefe de Soporte',
+    tecnico: 'Técnico',
+    experto: 'Experto',
+    usuario: 'Usuario',
+  };
+  return map[String(rol || '').toLowerCase()] || 'Usuario';
+}
+
 export const ROUTES = Object.freeze({
+  LOGIN: '#/login',
   DASHBOARD: '#/dashboard',
   INCIDENTES: '#/incidentes',
   CONOCIMIENTO: '#/conocimiento',
   ASISTENTE: '#/asistente',
+  MI_SOPORTE: '#/mi-soporte',
+  MI_DESEMPENO: '#/mi-desempeno',
+  PENDIENTES: '#/pendientes',
+  ADMINISTRACION: '#/administracion',
+  PERFIL: '#/perfil',
 });
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:3000/api/v1';
@@ -124,6 +158,32 @@ export function isSidebarCollapsed() {
 export function setSidebarCollapsed(collapsed) {
   writeStorage(STORAGE_KEYS.SIDEBAR_COLLAPSED, collapsed ? 'true' : 'false');
   return Boolean(collapsed);
+}
+
+export function getThemeMode() {
+  return readStorage(STORAGE_KEYS.THEME) === 'light' ? 'light' : 'dark';
+}
+
+export function setThemeMode(mode) {
+  const next = mode === 'light' ? 'light' : 'dark';
+  writeStorage(STORAGE_KEYS.THEME, next);
+  return next;
+}
+
+export function readDemoSessionUser() {
+  const raw = readStorage(STORAGE_KEYS.DEMO_SESSION);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && parsed.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeDemoSessionUser(user) {
+  writeStorage(STORAGE_KEYS.DEMO_SESSION, user ? JSON.stringify(user) : null);
+  return user || null;
 }
 
 export const CATALOGOS_REFERENCIA = Object.freeze({
