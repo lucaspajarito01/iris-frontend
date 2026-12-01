@@ -10,6 +10,11 @@ import { renderDashboardView } from '../js/views/dashboard.view.js';
 import { renderIncidentesView } from '../js/views/incidentes.view.js';
 import { renderConocimientoView } from '../js/views/conocimiento.view.js';
 import { renderAsistenteView } from '../js/views/asistente.view.js';
+import { renderLoginView } from '../js/views/login.view.js';
+import { renderPerfilView } from '../js/views/perfil.view.js';
+import { renderUsuarioView } from '../js/views/usuario.view.js';
+import { renderTecnicoView } from '../js/views/tecnico.view.js';
+import { renderAdminPendientesView, renderAdminGestionView } from '../js/views/admin-gestion.view.js';
 import { parseHashLocation } from '../js/app.js';
 
 /**
@@ -316,5 +321,54 @@ describe('Validación Funcional de Vistas DOM, Enrutador y Gráficos SVG', () =>
     const rawHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
     assert.ok(!rawHtml.includes('localhost:3000'), 'index.html no debe mostrar localhost:3000');
     assert.ok(!rawHtml.includes('/api/v1'), 'index.html no debe mostrar /api/v1');
+  });
+
+  it('4. Monta Login, Perfil (tema claro/oscuro), Interfaz Usuario, Interfaz Técnico/Experto y Paneles Admin sin rutas expuestas', async () => {
+    const loginHost = document.createElement('main');
+    renderLoginView(loginHost, { theme: 'dark', onAuthenticated: () => {} });
+    assert.ok(loginHost.textContent.includes('Ingresar a IRIS'));
+
+    const perfilHost = document.createElement('main');
+    await renderPerfilView(perfilHost, {
+      currentUser: { id: 11, nombre: 'Laura Méndez', correo: 'usuario@iris.local', rol: 'usuario' },
+      theme: 'dark',
+    });
+    assert.ok(perfilHost.textContent.includes('Datos Personales y Credenciales'));
+    assert.ok(perfilHost.textContent.includes('Modo oscuro activo'));
+
+    const userHost = document.createElement('main');
+    await renderUsuarioView(userHost, {
+      catalogos: store.catalogos,
+      currentUser: { id: 11, nombre: 'Laura Méndez', correo: 'usuario@iris.local', rol: 'usuario' },
+    });
+    assert.ok(userHost.textContent.includes('Solicitar Asistencia al Equipo'));
+    assert.ok(userHost.textContent.includes('Consulta Directa al Asistente IA'));
+    assert.ok(userHost.textContent.includes('Compartir Incidente como Guía de Conocimiento'));
+
+    const techHost = document.createElement('main');
+    await renderTecnicoView(techHost, {
+      catalogos: store.catalogos,
+      currentUser: { id: 3, nombre: 'Elena Ruiz', rol: 'experto' },
+      navigateTo: () => {},
+      mode: 'desempeno',
+    });
+    assert.ok(techHost.textContent.includes('Mis Casos Asignados'));
+    assert.equal(techHost.querySelectorAll('.chart-svg').length, 4);
+
+    const pendHost = document.createElement('main');
+    await renderAdminPendientesView(pendHost, { catalogos: store.catalogos });
+    assert.ok(pendHost.textContent.includes('Verificación de Solicitudes Pendientes'));
+    assert.ok(pendHost.textContent.includes('Bandeja de Sugerencias de Guías'));
+
+    const adminHost = document.createElement('main');
+    await renderAdminGestionView(adminHost, { catalogos: store.catalogos });
+    assert.ok(adminHost.textContent.includes('Crear Cuenta para Técnicos'));
+    assert.ok(adminHost.textContent.includes('Gestión de Usuarios y Roles'));
+
+    for (const host of [loginHost, perfilHost, userHost, techHost, pendHost, adminHost]) {
+      const txt = host.textContent;
+      assert.ok(!txt.includes('localhost:3000'), 'No debe exponer localhost:3000');
+      assert.ok(!txt.includes('/api/v1'), 'No debe exponer /api/v1');
+    }
   });
 });

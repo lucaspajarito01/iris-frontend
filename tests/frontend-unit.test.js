@@ -8,7 +8,10 @@ import {
   PALETTE,
   DEFAULT_API_BASE_URL,
   normalizeApiBaseUrl,
+  getRoleGroup,
+  ROUTES,
 } from '../js/config.js';
+import { isRouteAllowedForUser, getDefaultRouteForUser } from '../js/app.js';
 import { buildQueryString, ApiError } from '../js/api.js';
 import { buildSeedStore, SEMILLA_FIJA } from '../js/seed-fallback.js';
 import {
@@ -187,5 +190,31 @@ describe('Pruebas Unitarias IRIS Frontend (INC-12 · INC-20 · INC-24)', () => {
 
     const missingJs = await fetch(`${staticUrl}/js/no-existe.js`);
     assert.equal(missingJs.status, 404);
+  });
+
+  it('7. Valida agrupación de roles y control de acceso por ruta (Usuario, Técnico/Experto, Admin/Jefe)', () => {
+    assert.equal(getRoleGroup('usuario'), 'usuario');
+    assert.equal(getRoleGroup('tecnico'), 'tecnico');
+    assert.equal(getRoleGroup('experto'), 'tecnico');
+    assert.equal(getRoleGroup('jefe_soporte'), 'admin');
+    assert.equal(getRoleGroup('admin'), 'admin');
+
+    const uUsr = { id: 11, rol: 'usuario' };
+    const uTec = { id: 3, rol: 'experto' };
+    const uAdm = { id: 12, rol: 'admin' };
+
+    assert.equal(getDefaultRouteForUser(uUsr), ROUTES.MI_SOPORTE);
+    assert.equal(getDefaultRouteForUser(uTec), ROUTES.MI_DESEMPENO);
+    assert.equal(getDefaultRouteForUser(uAdm), ROUTES.DASHBOARD);
+
+    // Seguridad de rutas por rol
+    assert.equal(isRouteAllowedForUser(ROUTES.ADMINISTRACION, uUsr), false);
+    assert.equal(isRouteAllowedForUser(ROUTES.PENDIENTES, uTec), false);
+    assert.equal(isRouteAllowedForUser(ROUTES.MI_SOPORTE, uUsr), true);
+    assert.equal(isRouteAllowedForUser(ROUTES.MI_DESEMPENO, uTec), true);
+    assert.equal(isRouteAllowedForUser(ROUTES.ADMINISTRACION, uAdm), true);
+    assert.equal(isRouteAllowedForUser(ROUTES.PERFIL, uUsr), true);
+    assert.equal(isRouteAllowedForUser(ROUTES.PERFIL, uTec), true);
+    assert.equal(isRouteAllowedForUser(ROUTES.PERFIL, uAdm), true);
   });
 });
