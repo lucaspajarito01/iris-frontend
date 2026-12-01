@@ -1,6 +1,6 @@
 /**
- * IRIS · Configuración central del cliente frontend (INC-12).
- * El frontend únicamente conoce a Express (/api/v1); jamás consume n8n, Qdrant ni proveedores de IA (RNF01).
+ * IRIS · Configuración central del cliente frontend.
+ * Mantiene internamente los parámetros de comunicación sin exponer rutas ni direcciones en la interfaz.
  */
 
 export const PALETTE = Object.freeze({
@@ -27,10 +27,6 @@ export const ROUTES = Object.freeze({
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:3000/api/v1';
 
-/**
- * Normaliza y valida una dirección de API HTTP/HTTPS.
- * Si recibe el origen raíz (p. ej. http://localhost:3000), añade /api/v1 automáticamente.
- */
 export function normalizeApiBaseUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return DEFAULT_API_BASE_URL;
   const trimmed = rawUrl.trim();
@@ -40,11 +36,11 @@ export function normalizeApiBaseUrl(rawUrl) {
   try {
     parsed = new URL(trimmed);
   } catch {
-    throw new Error('La dirección de la API debe ser una URL completa válida (ej. http://localhost:3000/api/v1).');
+    throw new Error('La configuración de conexión ingresada no tiene un formato válido.');
   }
 
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('La dirección de la API debe utilizar protocolo http:// o https://.');
+    throw new Error('El protocolo de conexión configurado no está permitido.');
   }
 
   let pathname = parsed.pathname.replace(/\/+$/, '');
@@ -154,7 +150,7 @@ export const CATALOGOS_REFERENCIA = Object.freeze({
 
 export const CONFIG = Object.freeze({
   APP_NAME: 'IRIS',
-  APP_SUBTITLE: 'Sistema Inteligente de Análisis de Incidentes y Asistencia IA',
+  APP_SUBTITLE: 'Centro Inteligente de Soporte y Analítica',
   VERSION: '1.0.0',
   DEFAULT_API_BASE_URL,
   DEFAULT_TIMEOUT_MS: 15_000,
