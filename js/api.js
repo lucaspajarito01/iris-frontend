@@ -4,7 +4,13 @@
  * no está disponible en el entorno del cliente, conmuta fluidamente al almacén local verificable.
  */
 
-import { CONFIG, getApiBaseUrl, isDemoModeEnabled } from './config.js';
+import {
+  CONFIG,
+  getApiBaseUrl,
+  isDemoModeEnabled,
+  readDemoSessionUser,
+  writeDemoSessionUser,
+} from './config.js';
 import { getDemoStore } from './seed-fallback.js';
 
 export class ApiError extends Error {
@@ -35,6 +41,23 @@ let lastConnectionMode = 'checking'; // 'online' | 'local' | 'checking'
 let lastLocalBaseUrl = '';
 const loadingListeners = new Set();
 const modeListeners = new Set();
+const unauthorizedListeners = new Set();
+
+export function onAuthUnauthorized(listener) {
+  if (typeof listener !== 'function') return () => {};
+  unauthorizedListeners.add(listener);
+  return () => unauthorizedListeners.delete(listener);
+}
+
+function notifyUnauthorized() {
+  for (const fn of unauthorizedListeners) {
+    try {
+      fn();
+    } catch {
+      // Ignorar errores de suscriptores
+    }
+  }
+}
 
 function notifyLoading() {
   const busy = inFlightRequests > 0;
@@ -138,6 +161,7 @@ export async function apiRequest(
       response = await fetch(url, {
         method,
         headers: requestHeaders,
+        credentials: 'include',
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
@@ -174,6 +198,9 @@ export async function apiRequest(
         msg = `${msg} (Espera ${retrySec} s antes de reintentar).`;
       }
       setConnectionMode('online');
+      if (response.status === 401 && cleanPath !== '/auth/login' && cleanPath !== '/auth/registro') {
+        notifyUnauthorized();
+      }
       throw new ApiError(
         msg,
         payload?.status || response.status,
@@ -212,11 +239,18 @@ function demoCrearIncidente(body) {
   if (!body.descripcion) errors.push({ campo: 'descripcion', mensaje: 'La descripción no puede estar vacía.' });
   const store = getDemoStore();
   const cat = store.catalogos.categorias.find((c) => c.id === body.categoriaId);
-  const prio = store.catalogos.prioridades.find((p) => p.id === body.prioridadId);
-  const usr = store.catalogos.usuarios.find((u) => u.id === body.usuarioId);
+  const prioId = Number.isInteger(body.prioridadId) && body.prioridadId > 0 ? body.prioridadId : 2;
+  const prio = store.catalogos.prioridades.find((p) => p.id === prioId);
+  const sessionUser = readDemoSessionUser();
+  const targetUserId = Number.isInteger(body.usuarioId) && body.usuarioId > 0
+    ? body.usuarioId
+    : sessionUser?.id || 12;
+  const usr =
+    store.authUsers.find((u) => u.id === targetUserId) ||
+    store.catalogos.usuarios.find((u) => u.id === targetUserId) ||
+    { id: targetUserId, nombre: sessionUser?.nombre || 'Administrador' };
   if (!cat) errors.push({ campo: 'categoriaId', mensaje: 'Selecciona una categoría válida.' });
   if (!prio) errors.push({ campo: 'prioridadId', mensaje: 'Selecciona una prioridad válida.' });
-  if (!usr) errors.push({ campo: 'usuarioId', mensaje: 'Selecciona un responsable activo.' });
   if (errors.length > 0) throw new ApiError('Los datos enviados no son válidos.', 400, errors);
 
   const nextId = Math.max(0, ...store.incidentes.map((i) => i.id)) + 1;
@@ -528,13 +562,50 @@ export const irisApi = Object.freeze({
       titulo: String(payload?.titulo || '').trim(),
       descripcion: String(payload?.descripcion || '').trim(),
       categoriaId: Number(payload?.categoriaId),
-      prioridadId: Number(payload?.prioridadId),
-      usuarioId: Number(payload?.usuarioId),
+      prioridadId: Number(payload?.prioridadId) || 2,
     };
+    if (Number.isInteger(Number(payload?.usuarioId)) && Number(payload?.usuarioId) > 0) {
+      body.usuarioId = Number(payload.usuarioId);
+    }
     return withSeamlessFallback(
       async () => (await apiRequest('/incidentes', { method: 'POST', body })).data,
       () => demoCrearIncidente(body),
     );
+  },
+
+  async cambiarPrioridadIncidente(id, prioridadId) {
+    const numericPrioridadId = Number(prioridadId);
+    const applyDemoPriority = () => {
+      const store = getDemoStore();
+      const inc = store.incidentes.find((i) => i.id === Number(id));
+      if (!inc) throw new ApiError('El incidente solicitado no existe.', 404);
+      const prio = store.catalogos.prioridades.find((p) => p.id === numericPrioridadId);
+      if (!prio) {
+        throw new ApiError('Prioridad no válida.', 400, [
+          { campo: 'prioridadId', mensaje: 'La prioridad seleccionada no existe.' },
+        ]);
+      }
+      inc.prioridad = { id: prio.id, nombre: prio.nombre };
+      return structuredClone(inc);
+    };
+
+    if (isDemoModeEnabled() || (lastConnectionMode === 'local' && lastLocalBaseUrl === getApiBaseUrl())) {
+      setConnectionMode('local');
+      return applyDemoPriority();
+    }
+    try {
+      return (
+        await apiRequest(`/incidentes/${encodeURIComponent(id)}/prioridad`, {
+          method: 'PATCH',
+          body: { prioridadId: numericPrioridadId },
+        })
+      ).data;
+    } catch (err) {
+      if (err instanceof ApiError && (err.code === 'NETWORK_ERROR' || err.status === 404)) {
+        return applyDemoPriority();
+      }
+      throw err;
+    }
   },
 
   async cambiarEstadoIncidente(id, estadoId) {
@@ -700,4 +771,293 @@ export const irisApi = Object.freeze({
     categoriaRecurrente: (filtros = {}) =>
       apiRequest('/analitica/categoria-recurrente', { query: filtros }).then((r) => r.data),
   }),
+
+  auth: Object.freeze({
+    async yo() {
+      const fallback = () => readDemoSessionUser();
+      if (isDemoModeEnabled() || (lastConnectionMode === 'local' && lastLocalBaseUrl === getApiBaseUrl())) {
+        setConnectionMode('local');
+        return fallback();
+      }
+      try {
+        return (await apiRequest('/auth/yo')).data;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) return null;
+        if (err instanceof ApiError && (err.code === 'NETWORK_ERROR' || err.status === 404)) {
+          setConnectionMode('local');
+          return fallback();
+        }
+        throw err;
+      }
+    },
+
+    async login({ correo, contrasena }) {
+      const cleanCorreo = String(correo || '').trim().toLowerCase();
+      const pass = String(contrasena || '');
+      return withSeamlessFallback(
+        async () => (await apiRequest('/auth/login', { method: 'POST', body: { correo: cleanCorreo, contrasena: pass } })).data,
+        () => {
+          const store = getDemoStore();
+          const found = store.authUsers.find(
+            (u) => u.activo && u.correo.toLowerCase() === cleanCorreo && u.contrasena === pass,
+          );
+          if (!found) {
+            throw new ApiError('El correo o la contraseña no son correctos.', 401);
+          }
+          const safeUser = { id: found.id, nombre: found.nombre, correo: found.correo, rol: found.rol };
+          writeDemoSessionUser(safeUser);
+          return safeUser;
+        },
+      );
+    },
+
+    async registro({ nombre, correo, contrasena }) {
+      const body = {
+        nombre: String(nombre || '').trim(),
+        correo: String(correo || '').trim().toLowerCase(),
+        contrasena: String(contrasena || ''),
+      };
+      return withSeamlessFallback(
+        async () => (await apiRequest('/auth/registro', { method: 'POST', body })).data,
+        () => {
+          const errors = [];
+          if (!body.nombre) errors.push({ campo: 'nombre', mensaje: 'El nombre es obligatorio.' });
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.correo)) {
+            errors.push({ campo: 'correo', mensaje: 'El correo no tiene un formato válido.' });
+          }
+          if (body.contrasena.length < 8) {
+            errors.push({ campo: 'contrasena', mensaje: 'La contraseña debe tener al menos 8 caracteres.' });
+          }
+          if (errors.length > 0) throw new ApiError('Los datos enviados no son válidos.', 400, errors);
+
+          const store = getDemoStore();
+          if (store.authUsers.some((u) => u.correo.toLowerCase() === body.correo)) {
+            throw new ApiError('Ya existe una cuenta con ese correo.', 409);
+          }
+          const nextId = Math.max(0, ...store.authUsers.map((u) => u.id)) + 1;
+          const nuevo = {
+            id: nextId,
+            nombre: body.nombre,
+            correo: body.correo,
+            rol: 'usuario',
+            contrasena: body.contrasena,
+            activo: true,
+          };
+          store.authUsers.push(nuevo);
+          const safeUser = { id: nuevo.id, nombre: nuevo.nombre, correo: nuevo.correo, rol: nuevo.rol };
+          writeDemoSessionUser(safeUser);
+          return safeUser;
+        },
+      );
+    },
+
+    async logout() {
+      writeDemoSessionUser(null);
+      if (isDemoModeEnabled() || (lastConnectionMode === 'local' && lastLocalBaseUrl === getApiBaseUrl())) {
+        return null;
+      }
+      try {
+        await apiRequest('/auth/logout', { method: 'POST' });
+      } catch {
+        // Limpiar sesión local aunque falle la red
+      }
+      return null;
+    },
+
+    async actualizarPerfil({ nombre, correo, contrasenaActual, nuevaContrasena }) {
+      const body = {
+        nombre: String(nombre || '').trim(),
+        correo: String(correo || '').trim().toLowerCase(),
+      };
+      if (nuevaContrasena) {
+        body.contrasenaActual = String(contrasenaActual || '');
+        body.nuevaContrasena = String(nuevaContrasena);
+      }
+
+      const demoUpdate = () => {
+        const errors = [];
+        if (!body.nombre) errors.push({ campo: 'nombre', mensaje: 'El nombre es obligatorio.' });
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.correo)) {
+          errors.push({ campo: 'correo', mensaje: 'Ingresa un correo electrónico válido.' });
+        }
+        if (nuevaContrasena && String(nuevaContrasena).length < 8) {
+          errors.push({ campo: 'nuevaContrasena', mensaje: 'La nueva contraseña debe tener al menos 8 caracteres.' });
+        }
+        if (errors.length > 0) throw new ApiError('Los datos enviados no son válidos.', 400, errors);
+
+        const session = readDemoSessionUser();
+        if (!session) throw new ApiError('Sesión no iniciada.', 401);
+        const store = getDemoStore();
+        const user = store.authUsers.find((u) => u.id === session.id);
+        if (!user) throw new ApiError('Usuario no encontrado.', 404);
+        if (store.authUsers.some((u) => u.id !== user.id && u.correo.toLowerCase() === body.correo)) {
+          throw new ApiError('Ese correo ya está en uso por otra cuenta.', 409);
+        }
+        if (nuevaContrasena && contrasenaActual && user.contrasena !== contrasenaActual) {
+          throw new ApiError('La contraseña actual no coincide.', 400, [
+            { campo: 'contrasenaActual', mensaje: 'La contraseña actual ingresada es incorrecta.' },
+          ]);
+        }
+        user.nombre = body.nombre;
+        user.correo = body.correo;
+        if (nuevaContrasena) user.contrasena = String(nuevaContrasena);
+
+        const catUser = store.catalogos.usuarios.find((u) => u.id === user.id);
+        if (catUser) catUser.nombre = user.nombre;
+
+        const safeUser = { id: user.id, nombre: user.nombre, correo: user.correo, rol: user.rol };
+        writeDemoSessionUser(safeUser);
+        return safeUser;
+      };
+
+      if (isDemoModeEnabled() || (lastConnectionMode === 'local' && lastLocalBaseUrl === getApiBaseUrl())) {
+        setConnectionMode('local');
+        return demoUpdate();
+      }
+      try {
+        return (await apiRequest('/auth/yo', { method: 'PATCH', body })).data;
+      } catch (err) {
+        if (err instanceof ApiError && (err.code === 'NETWORK_ERROR' || err.status === 404)) {
+          return demoUpdate();
+        }
+        throw err;
+      }
+    },
+  }),
+
+  usuarios: Object.freeze({
+    async listar() {
+      const demoList = () =>
+        getDemoStore().authUsers.map(({ id, nombre, correo, rol, activo }) => ({
+          id,
+          nombre,
+          correo,
+          rol,
+          activo,
+        }));
+      if (isDemoModeEnabled() || (lastConnectionMode === 'local' && lastLocalBaseUrl === getApiBaseUrl())) {
+        setConnectionMode('local');
+        return demoList();
+      }
+      try {
+        return (await apiRequest('/usuarios')).data;
+      } catch (err) {
+        if (err instanceof ApiError && (err.code === 'NETWORK_ERROR' || err.status === 404)) {
+          return demoList();
+        }
+        throw err;
+      }
+    },
+
+    async crear({ nombre, correo, contrasena, rol = 'tecnico' }) {
+      const body = {
+        nombre: String(nombre || '').trim(),
+        correo: String(correo || '').trim().toLowerCase(),
+        contrasena: String(contrasena || ''),
+        rol,
+      };
+      const demoCreate = () => {
+        const errors = [];
+        if (!body.nombre) errors.push({ campo: 'nombre', mensaje: 'El nombre es obligatorio.' });
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.correo)) {
+          errors.push({ campo: 'correo', mensaje: 'El correo no tiene un formato válido.' });
+        }
+        if (body.contrasena.length < 8) {
+          errors.push({ campo: 'contrasena', mensaje: 'La contraseña debe tener al menos 8 caracteres.' });
+        }
+        if (errors.length > 0) throw new ApiError('Los datos enviados no son válidos.', 400, errors);
+
+        const store = getDemoStore();
+        if (store.authUsers.some((u) => u.correo.toLowerCase() === body.correo)) {
+          throw new ApiError('Ya existe una cuenta con ese correo.', 409);
+        }
+        const nextId = Math.max(0, ...store.authUsers.map((u) => u.id)) + 1;
+        const nuevo = {
+          id: nextId,
+          nombre: body.nombre,
+          correo: body.correo,
+          rol: body.rol,
+          contrasena: body.contrasena,
+          activo: true,
+        };
+        store.authUsers.push(nuevo);
+        store.catalogos.usuarios.push({ id: nuevo.id, nombre: nuevo.nombre, rol: nuevo.rol });
+        return { id: nuevo.id, nombre: nuevo.nombre, correo: nuevo.correo, rol: nuevo.rol, activo: true };
+      };
+
+      if (isDemoModeEnabled() || (lastConnectionMode === 'local' && lastLocalBaseUrl === getApiBaseUrl())) {
+        setConnectionMode('local');
+        return demoCreate();
+      }
+      try {
+        return (await apiRequest('/usuarios', { method: 'POST', body })).data;
+      } catch (err) {
+        if (err instanceof ApiError && (err.code === 'NETWORK_ERROR' || err.status === 404)) {
+          return demoCreate();
+        }
+        throw err;
+      }
+    },
+
+    async cambiarRol(id, rol) {
+      const demoRole = () => {
+        const store = getDemoStore();
+        const user = store.authUsers.find((u) => u.id === Number(id));
+        if (!user) throw new ApiError('Usuario no encontrado.', 404);
+        user.rol = rol;
+        const catU = store.catalogos.usuarios.find((u) => u.id === Number(id));
+        if (catU) catU.rol = rol;
+        const session = readDemoSessionUser();
+        if (session && session.id === user.id) {
+          writeDemoSessionUser({ ...session, rol });
+        }
+        return { id: user.id, nombre: user.nombre, correo: user.correo, rol: user.rol, activo: user.activo };
+      };
+
+      if (isDemoModeEnabled() || (lastConnectionMode === 'local' && lastLocalBaseUrl === getApiBaseUrl())) {
+        setConnectionMode('local');
+        return demoRole();
+      }
+      try {
+        return (await apiRequest(`/usuarios/${encodeURIComponent(id)}/rol`, { method: 'PATCH', body: { rol } })).data;
+      } catch (err) {
+        if (err instanceof ApiError && (err.code === 'NETWORK_ERROR' || err.status === 404)) {
+          return demoRole();
+        }
+        throw err;
+      }
+    },
+  }),
+
+  async crearCategoria(nombre) {
+    const clean = String(nombre || '').trim();
+    const demoCat = () => {
+      if (!clean) {
+        throw new ApiError('Los datos enviados no son válidos.', 400, [
+          { campo: 'nombre', mensaje: 'Ingresa el nombre del área tecnológica.' },
+        ]);
+      }
+      const store = getDemoStore();
+      if (store.catalogos.categorias.some((c) => c.nombre.toLowerCase() === clean.toLowerCase())) {
+        throw new ApiError('Esa área tecnológica ya existe.', 409);
+      }
+      const nextId = Math.max(0, ...store.catalogos.categorias.map((c) => c.id)) + 1;
+      const nueva = { id: nextId, nombre: clean };
+      store.catalogos.categorias.push(nueva);
+      return structuredClone(nueva);
+    };
+
+    if (isDemoModeEnabled() || (lastConnectionMode === 'local' && lastLocalBaseUrl === getApiBaseUrl())) {
+      setConnectionMode('local');
+      return demoCat();
+    }
+    try {
+      return (await apiRequest('/catalogos/categorias', { method: 'POST', body: { nombre: clean } })).data;
+    } catch (err) {
+      if (err instanceof ApiError && (err.code === 'NETWORK_ERROR' || err.status === 404)) {
+        return demoCat();
+      }
+      throw err;
+    }
+  },
 });

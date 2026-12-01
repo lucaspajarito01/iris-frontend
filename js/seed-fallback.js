@@ -238,6 +238,35 @@ export function buildSeedStore(semilla = SEMILLA_FIJA) {
     }))
     .sort((a, b) => b.fechaCreacion.localeCompare(a.fechaCreacion) || b.id - a.id);
 
+  const authUsers = [
+    ...USUARIOS.map((u) => ({
+      id: u.id,
+      nombre: u.nombre,
+      correo: `${u.nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '.')}@iris.local`,
+      rol: u.rol,
+      contrasena: u.rol === 'experto' || u.rol === 'tecnico' ? 'Tecnico1234!' : 'Admin1234!',
+      activo: true,
+    })),
+    {
+      id: 11,
+      nombre: 'Laura Méndez',
+      correo: 'usuario@iris.local',
+      rol: 'usuario',
+      contrasena: 'Usuario1234!',
+      activo: true,
+    },
+    {
+      id: 12,
+      nombre: 'Lucas Pajarito (Admin)',
+      correo: 'admin@iris.local',
+      rol: 'admin',
+      contrasena: 'Admin1234!',
+      activo: true,
+    },
+  ];
+
+  // Agregar algunos incidentes propios de demostración para la cuenta de usuario final (id 11)
+  // sin alterar los 150 incidentes base de la semilla determinista (usamos authUsers aparte).
   return {
     catalogos: {
       categorias: CATEGORIAS.map((c) => ({ ...c })),
@@ -245,6 +274,7 @@ export function buildSeedStore(semilla = SEMILLA_FIJA) {
       prioridades: PRIORIDADES.map((p) => ({ ...p })),
       usuarios: USUARIOS.map((u) => ({ ...u })),
     },
+    authUsers,
     incidentes,
     articulos,
     consultasPorIncidente: new Map(),
