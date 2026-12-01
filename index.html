@@ -46,7 +46,7 @@
 
         <nav aria-label="Secciones de la aplicación">
           <p class="nav-section-label">MENÚ</p>
-          <ul class="nav-list">
+          <ul id="nav-list" class="nav-list">
             <li>
               <a href="#/dashboard" class="nav-link" data-route="#/dashboard" title="Panel General">
                 <span class="nav-link__icon" aria-hidden="true">
@@ -101,18 +101,18 @@
         </nav>
       </div>
 
-      <!-- Tarjeta Ejecutiva de Operador (Sin rutas ni direcciones expuestas) -->
+      <!-- Tarjeta Ejecutiva de Perfil Activo (Sin rutas ni direcciones expuestas) -->
       <div class="sidebar__bottom">
-        <div class="operator-card" role="region" aria-label="Estado del centro de soporte">
-          <div class="operator-card__avatar" aria-hidden="true">MS</div>
+        <a href="#/perfil" class="operator-card" style="text-decoration:none; color:inherit;" role="region" aria-label="Perfil y estado de sesión">
+          <div id="operator-avatar" class="operator-card__avatar" aria-hidden="true">IR</div>
           <div class="operator-card__info">
-            <span class="operator-card__name">Mesa de Soporte</span>
+            <span id="operator-name" class="operator-card__name">Mesa de Soporte</span>
             <span class="operator-card__status">
               <span id="service-status-dot" class="status-dot" aria-hidden="true"></span>
               <span id="service-status-text">Servicio en línea</span>
             </span>
           </div>
-        </div>
+        </a>
       </div>
     </aside>
 
@@ -149,6 +149,9 @@
           </form>
           <button id="btn-quick-incidente" type="button" class="btn btn--primary btn--sm">
             + Nuevo Incidente
+          </button>
+          <button id="btn-theme-toggle" type="button" class="btn btn--ghost btn--icon" title="Cambiar modo claro u oscuro" aria-label="Cambiar modo claro u oscuro">
+            ☀
           </button>
           <button id="btn-refresh-view" type="button" class="btn btn--ghost btn--icon" title="Actualizar información" aria-label="Actualizar información">
             ↻

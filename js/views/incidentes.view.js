@@ -28,6 +28,7 @@ export async function renderIncidentesView(
   container,
   {
     catalogos,
+    currentUser = null,
     query = {},
     navigateTo,
     refreshSidebarCounts,
@@ -149,12 +150,32 @@ export async function renderIncidentesView(
     animateCounter(kpiResVal, res);
   }
 
+  const PRIO_RANK = { crítica: 4, critica: 4, alta: 3, media: 2, baja: 1 };
+  const EST_RANK = { abierto: 4, 'en progreso': 3, resuelto: 2, cerrado: 1 };
+
   function applyLocalSearch(items) {
     const q = filters.busqueda.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((inc) => {
-      const text = `#${inc.id} ${inc.titulo} ${inc.descripcion} ${inc.responsable?.nombre || ''} ${inc.categoria?.nombre || ''}`.toLowerCase();
-      return text.includes(q);
+    const filtered = !q
+      ? items
+      : items.filter((inc) => {
+          const text = `#${inc.id} ${inc.titulo} ${inc.descripcion} ${inc.responsable?.nombre || ''} ${inc.categoria?.nombre || ''}`.toLowerCase();
+          return text.includes(q);
+        });
+
+    // Ordenar de acuerdo al estado y criticidad: activos y más críticos primero
+    return [...filtered].sort((a, b) => {
+      const estA = EST_RANK[String(a.estado?.nombre || '').toLowerCase()] || 0;
+      const estB = EST_RANK[String(b.estado?.nombre || '').toLowerCase()] || 0;
+      const activeA = estA >= 3 ? 1 : 0;
+      const activeB = estB >= 3 ? 1 : 0;
+      if (activeB !== activeA) return activeB - activeA;
+      if (estB !== estA) return estB - estA;
+
+      const prioA = PRIO_RANK[String(a.prioridad?.nombre || '').toLowerCase()] || 0;
+      const prioB = PRIO_RANK[String(b.prioridad?.nombre || '').toLowerCase()] || 0;
+      if (prioB !== prioA) return prioB - prioA;
+
+      return String(b.fechaCreacion).localeCompare(String(a.fechaCreacion));
     });
   }
 
@@ -271,7 +292,6 @@ export async function renderIncidentesView(
   }
 
   function openCreateModal() {
-    const usuarios = catalogos?.usuarios || [];
     const formAlert = el('div', {});
     const charCounter = el('span', { className: 'field-hint' }, '0 / 2000 caracteres');
 
@@ -302,7 +322,7 @@ export async function renderIncidentesView(
             descripcion: String(fd.get('descripcion') || '').trim(),
             categoriaId: Number(fd.get('categoriaId')),
             prioridadId: Number(fd.get('prioridadId')),
-            usuarioId: Number(fd.get('usuarioId')),
+            usuarioId: currentUser?.id || undefined,
           };
 
           const clientErrors = [];
@@ -310,7 +330,6 @@ export async function renderIncidentesView(
           if (!payload.descripcion) clientErrors.push({ campo: 'descripcion', mensaje: 'Detalla la situación presentada.' });
           if (!payload.categoriaId) clientErrors.push({ campo: 'categoriaId', mensaje: 'Selecciona un área tecnológica.' });
           if (!payload.prioridadId) clientErrors.push({ campo: 'prioridadId', mensaje: 'Indica el nivel de prioridad.' });
-          if (!payload.usuarioId) clientErrors.push({ campo: 'usuarioId', mensaje: 'Asigna un especialista responsable.' });
 
           if (clientErrors.length > 0) {
             applyFormErrors(form, clientErrors);
@@ -388,18 +407,6 @@ export async function renderIncidentesView(
             ),
             el('span', { className: 'field-error', dataset: { errorFor: 'prioridadId' } }),
           ]),
-        ]),
-        el('div', { className: 'field-group' }, [
-          el('label', { className: 'field-label', for: 'inc-usuario' }, 'Especialista responsable *'),
-          el(
-            'select',
-            { id: 'inc-usuario', name: 'usuarioId', className: 'field-control', required: true },
-            [
-              el('option', { value: '' }, 'Seleccionar responsable...'),
-              ...usuarios.map((u) => el('option', { value: String(u.id) }, u.nombre)),
-            ],
-          ),
-          el('span', { className: 'field-error', dataset: { errorFor: 'usuarioId' } }),
         ]),
         el('div', { className: 'field-group' }, [
           el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, [

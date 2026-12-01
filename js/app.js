@@ -1,55 +1,132 @@
 /**
- * IRIS · Enrutador Principal SPA y Experiencia Ejecutiva Orientada al Cliente
+ * IRIS · Enrutador Principal SPA, Control de Acceso por Rol y Experiencia Ejecutiva
  * Jamás expone direcciones de red, puertos ni rutas técnicas en la interfaz.
  */
 
 import {
   CONFIG,
   ROUTES,
+  getRoleGroup,
+  getRoleLabel,
+  getThemeMode,
+  setThemeMode,
   isDemoModeEnabled,
   setDemoModeEnabled,
   isSidebarCollapsed,
   setSidebarCollapsed,
 } from './config.js';
-import { irisApi, onLoadingChange, onConnectionModeChange, getConnectionMode } from './api.js';
+import {
+  irisApi,
+  onLoadingChange,
+  onConnectionModeChange,
+  onAuthUnauthorized,
+  getConnectionMode,
+} from './api.js';
 import {
   el,
   clearContainer,
+  createIcon,
   showToast,
   openModal,
   closeModal,
 } from './ui.js';
+import { renderLoginView } from './views/login.view.js';
 import { renderDashboardView } from './views/dashboard.view.js';
 import { renderIncidentesView } from './views/incidentes.view.js';
 import { renderConocimientoView } from './views/conocimiento.view.js';
 import { renderAsistenteView } from './views/asistente.view.js';
+import { renderUsuarioView } from './views/usuario.view.js';
+import { renderTecnicoView } from './views/tecnico.view.js';
+import { renderAdminPendientesView, renderAdminGestionView } from './views/admin-gestion.view.js';
+import { renderPerfilView } from './views/perfil.view.js';
+
+const ROLE_DEFAULT_ROUTE = Object.freeze({
+  admin: ROUTES.DASHBOARD,
+  tecnico: ROUTES.MI_DESEMPENO,
+  usuario: ROUTES.MI_SOPORTE,
+});
+
+const ROLE_MENUS = Object.freeze({
+  admin: [
+    { route: ROUTES.DASHBOARD, title: 'Panel General', icon: 'grid' },
+    { route: ROUTES.PENDIENTES, title: 'Pendientes y Guías', icon: 'clock', countId: 'nav-count-pendientes' },
+    { route: ROUTES.INCIDENTES, title: 'Incidentes', icon: 'alert', countId: 'nav-count-incidentes' },
+    { route: ROUTES.CONOCIMIENTO, title: 'Conocimiento', icon: 'book', countId: 'nav-count-articulos' },
+    { route: ROUTES.ASISTENTE, title: 'Asistente IA', icon: 'spark' },
+    { route: ROUTES.ADMINISTRACION, title: 'Roles y Áreas', icon: 'layers' },
+    { route: ROUTES.PERFIL, title: 'Ajustes y Perfil', icon: 'check' },
+  ],
+  tecnico: [
+    { route: ROUTES.MI_DESEMPENO, title: 'Mi Desempeño', icon: 'trend' },
+    { route: ROUTES.INCIDENTES, title: 'Mis Solicitudes', icon: 'alert', countId: 'nav-count-incidentes' },
+    { route: ROUTES.CONOCIMIENTO, title: 'Aportar Guía', icon: 'book' },
+    { route: ROUTES.ASISTENTE, title: 'Asistente IA', icon: 'spark' },
+    { route: ROUTES.PERFIL, title: 'Ajustes y Perfil', icon: 'check' },
+  ],
+  usuario: [
+    { route: ROUTES.MI_SOPORTE, title: 'Mi Soporte y IA', icon: 'spark' },
+    { route: ROUTES.PERFIL, title: 'Ajustes y Perfil', icon: 'check' },
+  ],
+});
 
 const VIEW_META = Object.freeze({
-  '#/dashboard': {
+  [ROUTES.LOGIN]: {
+    heading: 'Acceso a IRIS',
+    subtitle: 'Autenticación por rol',
+    roles: null,
+  },
+  [ROUTES.DASHBOARD]: {
     heading: 'Panel General',
     subtitle: 'Resumen ejecutivo de operaciones, niveles de atención y tendencias de servicio',
-    render: renderDashboardView,
+    roles: ['admin'],
   },
-  '#/incidentes': {
+  [ROUTES.PENDIENTES]: {
+    heading: 'Solicitudes Pendientes y Sugerencias',
+    subtitle: 'Revisión de casos entrantes, asignación de prioridad y aprobación de guías compartidas',
+    roles: ['admin'],
+  },
+  [ROUTES.INCIDENTES]: {
     heading: 'Gestión de Incidentes',
-    subtitle: 'Registro centralizado, seguimiento de estados y asignación de casos tecnológicos',
-    render: renderIncidentesView,
+    subtitle: 'Seguimiento centralizado priorizando los casos más críticos primero',
+    roles: ['admin', 'tecnico'],
   },
-  '#/conocimiento': {
+  [ROUTES.CONOCIMIENTO]: {
     heading: 'Base de Conocimiento',
     subtitle: 'Catálogo de guías verificadas y procedimientos aprobados para resolución rápida',
-    render: renderConocimientoView,
+    roles: ['admin', 'tecnico'],
   },
-  '#/asistente': {
+  [ROUTES.ASISTENTE]: {
     heading: 'Asistente Inteligente',
     subtitle: 'Orientación diagnóstica fundamentada en soluciones verificadas e historial de ayuda',
-    render: renderAsistenteView,
+    roles: ['admin', 'tecnico', 'usuario'],
+  },
+  [ROUTES.ADMINISTRACION]: {
+    heading: 'Usuarios, Roles y Áreas Tecnológicas',
+    subtitle: 'Asignación de interfaces por rol, creación de cuentas técnicas y registro de áreas',
+    roles: ['admin'],
+  },
+  [ROUTES.MI_SOPORTE]: {
+    heading: 'Portal de Asistencia y Guías',
+    subtitle: 'Reporta solicitudes al equipo, consulta al asistente inteligente y comparte guías de tu área',
+    roles: ['usuario'],
+  },
+  [ROUTES.MI_DESEMPENO]: {
+    heading: 'Mi Panel de Desempeño',
+    subtitle: 'Indicadores personales de atención y solicitudes asignadas ordenadas por criticidad',
+    roles: ['tecnico'],
+  },
+  [ROUTES.PERFIL]: {
+    heading: 'Ajustes de Perfil y Apariencia',
+    subtitle: 'Actualización de datos personales, contraseña, correo y modo claro u oscuro',
+    roles: ['admin', 'tecnico', 'usuario'],
   },
 });
 
 const appState = {
   catalogos: null,
-  currentRoute: ROUTES.DASHBOARD,
+  currentUser: null,
+  theme: getThemeMode(),
+  currentRoute: ROUTES.LOGIN,
   currentQuery: {},
 };
 
@@ -69,6 +146,20 @@ export function parseHashLocation(rawHash = window.location.hash) {
   return { route, query };
 }
 
+export function getDefaultRouteForUser(user) {
+  if (!user) return ROUTES.LOGIN;
+  return ROLE_DEFAULT_ROUTE[getRoleGroup(user.rol)] || ROUTES.MI_SOPORTE;
+}
+
+export function isRouteAllowedForUser(route, user) {
+  if (!user) return route === ROUTES.LOGIN;
+  if (route === ROUTES.LOGIN) return false;
+  const meta = VIEW_META[route];
+  if (!meta) return false;
+  if (!meta.roles) return true;
+  return meta.roles.includes(getRoleGroup(user.rol));
+}
+
 export function navigateTo(route, queryParams = {}) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(queryParams || {})) {
@@ -81,6 +172,23 @@ export function navigateTo(route, queryParams = {}) {
   } else {
     window.location.hash = nextHash;
   }
+}
+
+function applyTheme(nextTheme) {
+  appState.theme = setThemeMode(nextTheme);
+  if (typeof document !== 'undefined') {
+    document.body.classList.toggle('theme-light', appState.theme === 'light');
+    const btn = document.getElementById('btn-theme-toggle');
+    if (btn) {
+      btn.textContent = appState.theme === 'light' ? '🌙' : '☀';
+      btn.title = appState.theme === 'light' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro';
+    }
+  }
+  return appState.theme;
+}
+
+function toggleTheme() {
+  return applyTheme(appState.theme === 'light' ? 'dark' : 'light');
 }
 
 async function ensureCatalogos({ force = false } = {}) {
@@ -98,28 +206,81 @@ async function ensureCatalogos({ force = false } = {}) {
   return appState.catalogos;
 }
 
+function renderSidebarMenu() {
+  const navList = document.getElementById('nav-list');
+  if (!navList) return;
+  clearContainer(navList);
+
+  const group = getRoleGroup(appState.currentUser?.rol);
+  const items = ROLE_MENUS[group] || ROLE_MENUS.usuario;
+
+  for (const item of items) {
+    const link = el(
+      'a',
+      {
+        href: item.route,
+        className: 'nav-link',
+        dataset: { route: item.route },
+        title: item.title,
+      },
+      [
+        el('span', { className: 'nav-link__icon', 'aria-hidden': 'true' }, [createIcon(item.icon, 19)]),
+        el('span', { className: 'nav-link__title' }, item.title),
+        item.countId ? el('span', { id: item.countId, className: 'nav-link__count' }, '—') : null,
+      ],
+    );
+    navList.appendChild(el('li', {}, [link]));
+  }
+
+  // Actualizar tarjeta del operador autenticado
+  const avatar = document.getElementById('operator-avatar');
+  const nameNode = document.getElementById('operator-name');
+  if (avatar && appState.currentUser?.nombre) {
+    const initials = appState.currentUser.nombre
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((s) => s[0].toUpperCase())
+      .join('');
+    avatar.textContent = initials || 'IR';
+  }
+  if (nameNode) {
+    nameNode.textContent = appState.currentUser
+      ? `${appState.currentUser.nombre} · ${getRoleLabel(appState.currentUser.rol)}`
+      : 'Mesa de Soporte';
+  }
+}
+
 export async function refreshSidebarCounts() {
+  if (!appState.currentUser) return;
   const incBadge = document.getElementById('nav-count-incidentes');
+  const pendBadge = document.getElementById('nav-count-pendientes');
   const artBadge = document.getElementById('nav-count-articulos');
-  if (!incBadge && !artBadge) return;
+  if (!incBadge && !pendBadge && !artBadge) return;
 
   try {
+    const group = getRoleGroup(appState.currentUser.rol);
     const [incidentes, articulos] = await Promise.all([
       irisApi.listarIncidentes(),
-      irisApi.listarArticulos({ activo: 'true', verificado: 'true' }),
+      group === 'admin' ? irisApi.listarArticulos({ activo: 'true', verificado: 'true' }) : Promise.resolve([]),
     ]);
-    if (incBadge && Array.isArray(incidentes)) {
-      const activos = incidentes.filter((i) => {
+    if (Array.isArray(incidentes)) {
+      const relevant = group === 'tecnico'
+        ? incidentes.filter((i) => !i.responsable?.id || i.responsable.id === appState.currentUser.id)
+        : incidentes;
+      const activos = relevant.filter((i) => {
         const est = String(i?.estado?.nombre || '').toLowerCase();
         return est === 'abierto' || est === 'en progreso';
       }).length;
-      incBadge.textContent = String(activos);
+      if (incBadge) incBadge.textContent = String(activos);
+      if (pendBadge) pendBadge.textContent = String(activos);
     }
     if (artBadge && Array.isArray(articulos)) {
       artBadge.textContent = String(articulos.length);
     }
   } catch {
     if (incBadge) incBadge.textContent = '—';
+    if (pendBadge) pendBadge.textContent = '—';
     if (artBadge) artBadge.textContent = '—';
   }
 }
@@ -176,7 +337,7 @@ export function openPreferencesModal() {
             padding: '0.9rem 1rem',
             borderRadius: '14px',
             border: '1px solid var(--glass-border)',
-            background: 'rgba(6, 20, 27, 0.5)',
+            background: 'rgba(6, 20, 27, 0.35)',
             cursor: 'pointer',
           },
         },
@@ -255,15 +416,63 @@ function setupInteractiveSidebar() {
   });
 }
 
+async function handleAuthenticated(user) {
+  appState.currentUser = user;
+  appState.catalogos = null;
+  renderSidebarMenu();
+  const target = getDefaultRouteForUser(user);
+  window.history.replaceState(null, '', target);
+  await refreshSidebarCounts();
+  await mountActiveRoute();
+}
+
+async function handleLogout() {
+  await irisApi.auth.logout();
+  appState.currentUser = null;
+  appState.catalogos = null;
+  window.history.replaceState(null, '', ROUTES.LOGIN);
+  showToast('Sesión cerrada correctamente.', 'info');
+  await mountActiveRoute();
+}
+
 export async function mountActiveRoute() {
   const mainView = document.getElementById('main-view');
   if (!mainView) return;
 
-  const { route, query } = parseHashLocation(window.location.hash);
+  let { route, query } = parseHashLocation(window.location.hash);
+
+  // Guardián de autenticación y control de acceso por rol
+  if (!appState.currentUser) {
+    route = ROUTES.LOGIN;
+  } else if (!isRouteAllowedForUser(route, appState.currentUser)) {
+    route = getDefaultRouteForUser(appState.currentUser);
+    window.history.replaceState(null, '', route);
+  }
+
   appState.currentRoute = route;
   appState.currentQuery = query;
 
-  const meta = VIEW_META[route] || VIEW_META[ROUTES.DASHBOARD];
+  const isAuthScreen = route === ROUTES.LOGIN;
+  document.body.classList.toggle('is-auth-screen', isAuthScreen);
+
+  const quickBtn = document.getElementById('btn-quick-incidente');
+  const searchForm = document.getElementById('global-search-form');
+  const roleGroup = getRoleGroup(appState.currentUser?.rol);
+  if (quickBtn) quickBtn.hidden = isAuthScreen || roleGroup === 'usuario';
+  if (searchForm) searchForm.hidden = isAuthScreen || roleGroup === 'usuario';
+
+  clearContainer(mainView);
+
+  if (isAuthScreen) {
+    renderLoginView(mainView, {
+      theme: appState.theme,
+      onToggleTheme: toggleTheme,
+      onAuthenticated: handleAuthenticated,
+    });
+    return;
+  }
+
+  const meta = VIEW_META[route] || VIEW_META[getDefaultRouteForUser(appState.currentUser)];
   const headingNode = document.getElementById('view-heading');
   const subtitleNode = document.getElementById('view-subtitle');
   if (headingNode) headingNode.textContent = meta.heading;
@@ -277,20 +486,81 @@ export async function mountActiveRoute() {
     }
   }
 
-  clearContainer(mainView);
   const catalogos = await ensureCatalogos();
 
-  await meta.render(mainView, {
-    catalogos,
-    query,
-    navigateTo,
-    refreshSidebarCounts,
-    openPreferencesModal,
-  });
+  if (route === ROUTES.PERFIL) {
+    await renderPerfilView(mainView, {
+      currentUser: appState.currentUser,
+      theme: appState.theme,
+      onToggleTheme: toggleTheme,
+      onUserUpdated: (updated) => {
+        appState.currentUser = updated;
+        renderSidebarMenu();
+      },
+      onLogout: handleLogout,
+    });
+  } else if (route === ROUTES.MI_SOPORTE) {
+    await renderUsuarioView(mainView, {
+      catalogos,
+      currentUser: appState.currentUser,
+      refreshSidebarCounts,
+    });
+  } else if (route === ROUTES.MI_DESEMPENO) {
+    await renderTecnicoView(mainView, {
+      catalogos,
+      currentUser: appState.currentUser,
+      navigateTo,
+      refreshSidebarCounts,
+      mode: 'desempeno',
+    });
+  } else if (route === ROUTES.INCIDENTES && roleGroup === 'tecnico') {
+    await renderTecnicoView(mainView, {
+      catalogos,
+      currentUser: appState.currentUser,
+      navigateTo,
+      refreshSidebarCounts,
+      mode: 'casos',
+    });
+  } else if (route === ROUTES.CONOCIMIENTO && roleGroup === 'tecnico') {
+    await renderTecnicoView(mainView, {
+      catalogos,
+      currentUser: appState.currentUser,
+      navigateTo,
+      refreshSidebarCounts,
+      mode: 'guias',
+    });
+  } else if (route === ROUTES.PENDIENTES) {
+    await renderAdminPendientesView(mainView, {
+      catalogos,
+      refreshSidebarCounts,
+    });
+  } else if (route === ROUTES.ADMINISTRACION) {
+    await renderAdminGestionView(mainView, {
+      catalogos,
+      onCatalogosChanged: () => ensureCatalogos({ force: true }),
+    });
+  } else if (route === ROUTES.DASHBOARD) {
+    await renderDashboardView(mainView, { catalogos, navigateTo });
+  } else if (route === ROUTES.INCIDENTES) {
+    await renderIncidentesView(mainView, {
+      catalogos,
+      currentUser: appState.currentUser,
+      query,
+      navigateTo,
+      refreshSidebarCounts,
+    });
+  } else if (route === ROUTES.CONOCIMIENTO) {
+    await renderConocimientoView(mainView, { catalogos, refreshSidebarCounts });
+  } else if (route === ROUTES.ASISTENTE) {
+    await renderAsistenteView(mainView, { query });
+  }
+
   updateServiceIndicator();
 }
 
 async function bootstrapApp() {
+  applyTheme(appState.theme);
+
   const progressBar = document.getElementById('http-progress');
   onLoadingChange(({ busy }) => {
     progressBar?.classList.toggle('is-active', busy);
@@ -300,8 +570,17 @@ async function bootstrapApp() {
     updateServiceIndicator(mode);
   });
 
+  onAuthUnauthorized(() => {
+    if (appState.currentUser) {
+      appState.currentUser = null;
+      window.history.replaceState(null, '', ROUTES.LOGIN);
+      mountActiveRoute();
+    }
+  });
+
   setupInteractiveSidebar();
 
+  document.getElementById('btn-theme-toggle')?.addEventListener('click', toggleTheme);
   document.getElementById('btn-preferences')?.addEventListener('click', openPreferencesModal);
 
   document.getElementById('btn-refresh-view')?.addEventListener('click', async () => {
@@ -329,13 +608,20 @@ async function bootstrapApp() {
     mountActiveRoute();
   });
 
-  if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/') {
-    window.history.replaceState(null, '', ROUTES.DASHBOARD);
-  }
-
   await irisApi.health();
   updateServiceIndicator();
-  await refreshSidebarCounts();
+  appState.currentUser = await irisApi.auth.yo();
+
+  if (appState.currentUser) {
+    renderSidebarMenu();
+    if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/' || window.location.hash === ROUTES.LOGIN) {
+      window.history.replaceState(null, '', getDefaultRouteForUser(appState.currentUser));
+    }
+    await refreshSidebarCounts();
+  } else {
+    window.history.replaceState(null, '', ROUTES.LOGIN);
+  }
+
   await mountActiveRoute();
 }
 
