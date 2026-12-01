@@ -1,27 +1,23 @@
 /**
- * IRIS · Enrutador Principal SPA, Menú Lateral Desplegable y Telemetría de Conexión (INC-12)
+ * IRIS · Enrutador Principal SPA y Experiencia Ejecutiva Orientada al Cliente
+ * Jamás expone direcciones de red, puertos ni rutas técnicas en la interfaz.
  */
 
 import {
   CONFIG,
   ROUTES,
-  getApiBaseUrl,
-  setApiBaseUrl,
-  resetApiBaseUrl,
   isDemoModeEnabled,
   setDemoModeEnabled,
   isSidebarCollapsed,
   setSidebarCollapsed,
 } from './config.js';
-import { irisApi, onLoadingChange } from './api.js';
+import { irisApi, onLoadingChange, onConnectionModeChange, getConnectionMode } from './api.js';
 import {
   el,
   clearContainer,
-  createAlert,
   showToast,
   openModal,
   closeModal,
-  setBusy,
 } from './ui.js';
 import { renderDashboardView } from './views/dashboard.view.js';
 import { renderIncidentesView } from './views/incidentes.view.js';
@@ -30,23 +26,23 @@ import { renderAsistenteView } from './views/asistente.view.js';
 
 const VIEW_META = Object.freeze({
   '#/dashboard': {
-    eyebrow: 'IRIS · RF06 / RF07 · MÓDULO ANALÍTICO SQL',
-    heading: 'Dashboard Analítico',
+    heading: 'Panel General',
+    subtitle: 'Resumen ejecutivo de operaciones, niveles de atención y tendencias de servicio',
     render: renderDashboardView,
   },
   '#/incidentes': {
-    eyebrow: 'IRIS · RF01 · OPERACIONES DE SOPORTE',
     heading: 'Gestión de Incidentes',
+    subtitle: 'Registro centralizado, seguimiento de estados y asignación de casos tecnológicos',
     render: renderIncidentesView,
   },
   '#/conocimiento': {
-    eyebrow: 'IRIS · RF02 · SOLUCIONES DOCUMENTADAS',
     heading: 'Base de Conocimiento',
+    subtitle: 'Catálogo de guías verificadas y procedimientos aprobados para resolución rápida',
     render: renderConocimientoView,
   },
   '#/asistente': {
-    eyebrow: 'IRIS · RF04 / RF05 / RF08 · ARQUITECTURA RAG',
-    heading: 'Asistente Inteligente IA',
+    heading: 'Asistente Inteligente',
+    subtitle: 'Orientación diagnóstica fundamentada en soluciones verificadas e historial de ayuda',
     render: renderAsistenteView,
   },
 });
@@ -55,7 +51,6 @@ const appState = {
   catalogos: null,
   currentRoute: ROUTES.DASHBOARD,
   currentQuery: {},
-  healthOk: false,
 };
 
 export function parseHashLocation(rawHash = window.location.hash) {
@@ -114,11 +109,11 @@ export async function refreshSidebarCounts() {
       irisApi.listarArticulos({ activo: 'true', verificado: 'true' }),
     ]);
     if (incBadge && Array.isArray(incidentes)) {
-      const abiertos = incidentes.filter((i) => {
+      const activos = incidentes.filter((i) => {
         const est = String(i?.estado?.nombre || '').toLowerCase();
         return est === 'abierto' || est === 'en progreso';
       }).length;
-      incBadge.textContent = String(abiertos);
+      incBadge.textContent = String(activos);
     }
     if (artBadge && Array.isArray(articulos)) {
       artBadge.textContent = String(articulos.length);
@@ -129,214 +124,86 @@ export async function refreshSidebarCounts() {
   }
 }
 
-function updateTelemetryUi({ status, url, detailText }) {
-  const dotSide = document.getElementById('telemetry-dot');
-  const dotTop = document.getElementById('topbar-dot');
-  const txtSide = document.getElementById('telemetry-status-text');
-  const urlSide = document.getElementById('telemetry-api-url');
-  const pillTop = document.getElementById('topbar-api-label');
+function updateServiceIndicator(mode = getConnectionMode()) {
+  const dot = document.getElementById('service-status-dot');
+  const text = document.getElementById('service-status-text');
+  if (!dot || !text) return;
 
-  const dotClass =
-    status === 'online'
-      ? 'telemetry-dot telemetry-dot--online'
-      : status === 'demo'
-        ? 'telemetry-dot telemetry-dot--demo'
-        : 'telemetry-dot telemetry-dot--offline';
-
-  if (dotSide) dotSide.className = dotClass;
-  if (dotTop) dotTop.className = dotClass;
-  if (txtSide) txtSide.textContent = detailText;
-  if (urlSide) urlSide.textContent = url;
-
-  if (pillTop) {
-    const shortUrl = String(url).replace(/^https?:\/\//, '');
-    pillTop.textContent = status === 'demo' ? 'MODO SIMULACIÓN LOCAL' : `API: ${shortUrl}`;
+  if (mode === 'local') {
+    dot.className = 'status-dot status-dot--local';
+    text.textContent = 'Modo autónomo activo';
+  } else {
+    dot.className = 'status-dot';
+    text.textContent = 'Servicio en línea';
   }
 }
 
-export async function verifyBackendConnection({ notify = false } = {}) {
-  const apiUrl = getApiBaseUrl();
-  if (isDemoModeEnabled()) {
-    appState.healthOk = true;
-    updateTelemetryUi({
-      status: 'demo',
-      url: `Semilla determinista · ${apiUrl}`,
-      detailText: 'Simulación Local Activa',
-    });
-    if (notify) showToast('Modo Simulación Local activo (Semilla SQL 20260831).', 'warning');
-    return true;
-  }
-
-  try {
-    const data = await irisApi.health({ baseUrl: apiUrl });
-    appState.healthOk = true;
-    const dbStatus = data?.baseDatos || 'conectada';
-    updateTelemetryUi({
-      status: 'online',
-      url: apiUrl,
-      detailText: `API Activa (${dbStatus})`,
-    });
-    if (notify) showToast(`Conexión verificada con ${apiUrl} (${dbStatus}).`, 'success');
-    return true;
-  } catch (err) {
-    appState.healthOk = false;
-    updateTelemetryUi({
-      status: 'offline',
-      url: apiUrl,
-      detailText: 'API sin conexión',
-    });
-    if (notify) {
-      showToast(err.message || `No se pudo conectar con ${apiUrl}.`, 'error');
-    }
-    return false;
-  }
-}
-
-export function openApiConfigModal() {
-  const currentUrl = getApiBaseUrl();
-  const demoActive = isDemoModeEnabled();
-
-  const urlInput = el('input', {
-    type: 'url',
-    name: 'apiBaseUrl',
-    className: 'field-control',
-    value: currentUrl,
-    placeholder: 'http://localhost:3000/api/v1',
-    required: true,
-  });
-
+export function openPreferencesModal() {
   const demoCheck = el('input', {
     type: 'checkbox',
-    id: 'toggle-demo-mode',
-    checked: demoActive,
+    id: 'pref-local-mode',
+    checked: isDemoModeEnabled(),
   });
-
-  const statusBox = el('div', {});
-
-  const testBtn = el(
-    'button',
-    {
-      type: 'button',
-      className: 'btn btn--secondary btn--sm',
-      onClick: async () => {
-        clearContainer(statusBox);
-        setBusy(testBtn, true, 'Probando...');
-        try {
-          const clean = setApiBaseUrl(urlInput.value);
-          urlInput.value = clean;
-          const health = await irisApi.health({ baseUrl: clean });
-          statusBox.appendChild(
-            createAlert({
-              type: 'success',
-              title: 'Conexión exitosa con Express',
-              message: `Servicio: ${health.servicio || 'iris-backend'} · Estado: ${health.estado || 'operativo'} · Base de datos: ${health.baseDatos || 'conectada'}.`,
-            }),
-          );
-        } catch (err) {
-          statusBox.appendChild(
-            createAlert({
-              type: 'error',
-              title: 'Sin respuesta del servidor Express',
-              message: err.message,
-            }),
-          );
-        } finally {
-          setBusy(testBtn, false);
-        }
-      },
-    },
-    'Probar /health',
-  );
-
-  const resetBtn = el(
-    'button',
-    {
-      type: 'button',
-      className: 'btn btn--ghost btn--sm',
-      onClick: () => {
-        const def = resetApiBaseUrl();
-        urlInput.value = def;
-      },
-    },
-    'Restaurar por defecto (:3000)',
-  );
 
   const form = el(
     'form',
     {
       onSubmit: async (ev) => {
         ev.preventDefault();
-        clearContainer(statusBox);
-        try {
-          const normalized = setApiBaseUrl(urlInput.value);
-          setDemoModeEnabled(demoCheck.checked);
-          appState.catalogos = null;
-          closeModal();
-          await verifyBackendConnection({ notify: true });
-          await refreshSidebarCounts();
-          await mountActiveRoute();
-          showToast(`Configuración actualizada (${normalized}).`, 'success');
-        } catch (err) {
-          statusBox.appendChild(
-            createAlert({ type: 'error', title: 'Dirección inválida', message: err.message }),
-          );
-        }
+        setDemoModeEnabled(demoCheck.checked);
+        appState.catalogos = null;
+        closeModal();
+        await irisApi.health();
+        updateServiceIndicator();
+        await refreshSidebarCounts();
+        await mountActiveRoute();
+        showToast('Preferencias de operación actualizadas.', 'success');
       },
     },
     [
-      el('div', { className: 'field-group' }, [
-        el('label', { className: 'field-label', for: 'input-api-url' }, 'URL Base de Express REST API (/api/v1)'),
-        Object.assign(urlInput, { id: 'input-api-url' }),
-        el(
-          'span',
-          { className: 'field-hint' },
-          'El frontend jamás consume n8n, Qdrant ni modelos de IA directamente (RNF01). Todo tráfico pasa por Express.',
-        ),
-      ]),
-      el('div', { style: { display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.6rem' } }, [
-        testBtn,
-        resetBtn,
-      ]),
+      el(
+        'p',
+        { className: 'text-justify', style: { margin: '0 0 0.9rem', fontSize: '0.86rem', color: 'var(--text-muted)' } },
+        'IRIS sincroniza automáticamente la información con el servicio central de soporte. Cuando trabajas sin conexión al servidor, puedes explorar y registrar actividades en modo autónomo con datos de demostración.',
+      ),
       el(
         'label',
         {
           style: {
             display: 'flex',
             alignItems: 'flex-start',
-            gap: '0.6rem',
-            marginTop: '1rem',
-            padding: '0.8rem',
-            borderRadius: '10px',
-            border: '1px solid var(--border-subtle)',
-            background: 'var(--bg-abyss)',
+            gap: '0.7rem',
+            padding: '0.9rem 1rem',
+            borderRadius: '14px',
+            border: '1px solid var(--glass-border)',
+            background: 'rgba(6, 20, 27, 0.5)',
             cursor: 'pointer',
           },
         },
         [
           demoCheck,
-          el('span', { style: { fontSize: '0.83rem' } }, [
-            el('strong', { style: { display: 'block', color: 'var(--text-primary)' } }, 'Modo Simulación Local (Dataset Semilla 20260831)'),
+          el('span', { style: { fontSize: '0.85rem' } }, [
+            el('strong', { style: { display: 'block', color: 'var(--text-primary)', marginBottom: '0.2rem' } }, 'Trabajar en modo autónomo de demostración'),
             el(
               'span',
-              { style: { color: 'var(--text-muted)' } },
-              'Úsalo únicamente para validar la interfaz cuando MySQL/Express no estén levantados en esta máquina. Desactívalo para operar contra Express real.',
+              { className: 'text-justify', style: { display: 'block', color: 'var(--text-muted)' } },
+              'Permite utilizar todos los tableros, filtros, artículos y simulaciones de asistencia de manera inmediata sin requerir conexión externa.',
             ),
           ]),
         ],
       ),
-      el('div', { style: { marginTop: '0.8rem' } }, [statusBox]),
-      el('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '0.55rem', marginTop: '1.1rem' } }, [
+      el('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '1.2rem' } }, [
         el('button', { type: 'button', className: 'btn btn--ghost', onClick: closeModal }, 'Cancelar'),
-        el('button', { type: 'submit', className: 'btn btn--primary' }, 'Guardar y reconectar'),
+        el('button', { type: 'submit', className: 'btn btn--primary' }, 'Aplicar preferencias'),
       ]),
     ],
   );
 
   openModal({
-    title: 'Configuración de Dirección API y Conexión',
-    subtitle: 'Ajuste de endpoint Express y verificación de disponibilidad en vivo',
+    title: 'Preferencias del Espacio de Trabajo',
+    subtitle: 'Ajustes de experiencia y sincronización de datos',
     content: form,
-    size: 'md',
+    size: 'sm',
   });
 }
 
@@ -351,7 +218,7 @@ function setupInteractiveSidebar() {
     if (collapseBtn) {
       collapseBtn.setAttribute('aria-expanded', String(!collapsed));
       collapseBtn.textContent = collapsed ? '»' : '«';
-      collapseBtn.title = collapsed ? 'Expandir menú lateral' : 'Contraer menú lateral';
+      collapseBtn.title = collapsed ? 'Expandir menú' : 'Contraer menú';
     }
   };
 
@@ -397,10 +264,10 @@ export async function mountActiveRoute() {
   appState.currentQuery = query;
 
   const meta = VIEW_META[route] || VIEW_META[ROUTES.DASHBOARD];
-  const eyebrowNode = document.getElementById('view-eyebrow');
   const headingNode = document.getElementById('view-heading');
-  if (eyebrowNode) eyebrowNode.textContent = meta.eyebrow;
+  const subtitleNode = document.getElementById('view-subtitle');
   if (headingNode) headingNode.textContent = meta.heading;
+  if (subtitleNode) subtitleNode.textContent = meta.subtitle;
 
   for (const link of document.querySelectorAll('.nav-link[data-route]')) {
     if (link.dataset.route === route) {
@@ -418,22 +285,9 @@ export async function mountActiveRoute() {
     query,
     navigateTo,
     refreshSidebarCounts,
-    openApiConfigModal,
-    enableDemoAndReload: async () => {
-      setDemoModeEnabled(true);
-      appState.catalogos = null;
-      await verifyBackendConnection({ notify: true });
-      await refreshSidebarCounts();
-      await mountActiveRoute();
-    },
-    disableDemoAndReload: async () => {
-      setDemoModeEnabled(false);
-      appState.catalogos = null;
-      await verifyBackendConnection({ notify: true });
-      await refreshSidebarCounts();
-      await mountActiveRoute();
-    },
+    openPreferencesModal,
   });
+  updateServiceIndicator();
 }
 
 async function bootstrapApp() {
@@ -442,22 +296,33 @@ async function bootstrapApp() {
     progressBar?.classList.toggle('is-active', busy);
   });
 
+  onConnectionModeChange((mode) => {
+    updateServiceIndicator(mode);
+  });
+
   setupInteractiveSidebar();
 
-  document.getElementById('btn-config-api')?.addEventListener('click', openApiConfigModal);
-  document.getElementById('topbar-api-pill')?.addEventListener('click', openApiConfigModal);
-  document.getElementById('btn-ping-api')?.addEventListener('click', () =>
-    verifyBackendConnection({ notify: true }),
-  );
+  document.getElementById('btn-preferences')?.addEventListener('click', openPreferencesModal);
+
   document.getElementById('btn-refresh-view')?.addEventListener('click', async () => {
     appState.catalogos = null;
-    await verifyBackendConnection();
+    await irisApi.health();
+    updateServiceIndicator();
     await refreshSidebarCounts();
     await mountActiveRoute();
-    showToast('Vista actualizada.', 'info', { durationMs: 2200 });
+    showToast('Información actualizada.', 'info', { durationMs: 2200 });
   });
+
   document.getElementById('btn-quick-incidente')?.addEventListener('click', () => {
     navigateTo(ROUTES.INCIDENTES, { accion: 'nuevo' });
+  });
+
+  const searchForm = document.getElementById('global-search-form');
+  const searchInput = document.getElementById('global-search-input');
+  searchForm?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const q = String(searchInput?.value || '').trim();
+    navigateTo(ROUTES.INCIDENTES, q ? { q } : {});
   });
 
   window.addEventListener('hashchange', () => {
@@ -468,7 +333,8 @@ async function bootstrapApp() {
     window.history.replaceState(null, '', ROUTES.DASHBOARD);
   }
 
-  await verifyBackendConnection();
+  await irisApi.health();
+  updateServiceIndicator();
   await refreshSidebarCounts();
   await mountActiveRoute();
 }

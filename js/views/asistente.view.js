@@ -1,9 +1,7 @@
 /**
- * IRIS · Vista de Asistente Inteligente RAG, Historial y Calificación (RF04 · RF05 · RF08)
- * Consume exclusivamente Express: POST /incidentes/:id/asistencia, GET /incidentes/:id/consultas, POST /respuestas/:id/calificacion.
+ * IRIS · Asistente Inteligente de Diagnóstico, Historial y Evaluación (Interfaz Ejecutiva)
  */
 
-import { isDemoModeEnabled } from '../config.js';
 import { irisApi } from '../api.js';
 import {
   el,
@@ -11,6 +9,7 @@ import {
   createAlert,
   createSkeletonBlock,
   createStatusBadge,
+  createIcon,
   formatDateTime,
   setBusy,
   showToast,
@@ -22,7 +21,7 @@ function createRatingWidget(respuestaId, initialRating = null, onRated = null) {
     type: 'text',
     className: 'field-control',
     maxLength: 500,
-    placeholder: 'Comentario opcional de utilidad (máx. 500 caracteres)...',
+    placeholder: 'Agrega un comentario opcional sobre la utilidad de esta guía...',
     value: initialRating?.comentario || '',
   });
   const saveBtn = el(
@@ -32,7 +31,7 @@ function createRatingWidget(respuestaId, initialRating = null, onRated = null) {
       className: 'btn btn--secondary btn--sm',
       disabled: selectedScore < 1,
     },
-    initialRating ? 'Actualizar calificación' : 'Enviar calificación',
+    initialRating ? 'Actualizar valoración' : 'Guardar valoración',
   );
 
   const starButtons = [1, 2, 3, 4, 5].map((score) => {
@@ -41,8 +40,8 @@ function createRatingWidget(respuestaId, initialRating = null, onRated = null) {
       {
         type: 'button',
         className: `star-btn ${score <= selectedScore ? 'is-selected' : ''}`,
-        'aria-label': `Calificar con ${score} de 5`,
-        title: `${score} / 5`,
+        'aria-label': `Calificar con ${score} de 5 estrellas`,
+        title: `${score} de 5 estrellas`,
         onClick: () => {
           selectedScore = score;
           saveBtn.disabled = false;
@@ -62,19 +61,19 @@ function createRatingWidget(respuestaId, initialRating = null, onRated = null) {
         puntuacion: selectedScore,
         comentario: commentInput.value.trim() || null,
       });
-      showToast(`Calificación (${calificacion.puntuacion}/5) guardada en base de datos.`, 'success');
+      showToast(`Valoración registrada (${calificacion.puntuacion}/5 estrellas).`, 'success');
       onRated?.(calificacion);
     } catch (err) {
-      showToast(err.message || 'No se pudo guardar la calificación.', 'error');
+      showToast(err.message || 'No fue posible registrar la valoración.', 'error');
     } finally {
       setBusy(saveBtn, false);
     }
   });
 
   return el('div', { className: 'detail-block', style: { marginTop: '0.65rem' } }, [
-    el('h4', {}, 'Evaluación de Utilidad Técnica (1 a 5 · RF08)'),
-    el('div', { style: { display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '0.35rem' } }, [
-      el('div', { className: 'star-group', role: 'group', 'aria-label': 'Puntuación de 1 a 5' }, starButtons),
+    el('h4', {}, '¿Qué tan útil resultó esta orientación?'),
+    el('div', { style: { display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '0.4rem' } }, [
+      el('div', { className: 'star-group', role: 'group', 'aria-label': 'Valoración de 1 a 5 estrellas' }, starButtons),
       el('div', { style: { flex: '1', minWidth: '200px' } }, [commentInput]),
       saveBtn,
     ]),
@@ -87,10 +86,10 @@ function renderRagResponseCard(data, { onRated } = {}) {
   if (data.estado === 'Sin resultados') {
     return createAlert({
       type: 'warning',
-      title: 'Ausencia de respaldo suficiente en la Base de Conocimiento (HU07 · RNF04)',
+      title: 'Sin coincidencias suficientes en la Base de Conocimiento',
       message:
         data.mensaje ||
-        'Ningún artículo activo y verificado superó el umbral de similitud configurado. El sistema se abstiene de inventar soluciones.',
+        'Por el momento no existe ninguna guía aprobada que coincida con suficiente precisión con este problema. Para evitar recomendaciones imprecisas, se recomienda escalar el caso a un especialista y documentar la solución una vez resuelto.',
     });
   }
 
@@ -103,23 +102,23 @@ function renderRagResponseCard(data, { onRated } = {}) {
       data.mensaje ? el('span', { className: 'field-hint', textContent: data.mensaje }) : null,
     ]),
     el('div', { className: 'detail-block' }, [
-      el('h4', {}, 'Solución Técnica Fundamentada'),
-      el('p', { textContent: data.solucion || '—' }),
+      el('h4', {}, 'Orientación recomendada'),
+      el('p', { className: 'text-justify', textContent: data.solucion || '—' }),
     ]),
     pasosList.length > 0
       ? el('div', { className: 'detail-block' }, [
-          el('h4', {}, 'Pasos Recomendados'),
+          el('h4', {}, 'Pasos sugeridos de atención'),
           el(
             'ol',
             { className: 'rag-steps' },
-            pasosList.map((paso) => el('li', { textContent: paso })),
+            pasosList.map((paso) => el('li', { className: 'text-justify', textContent: paso })),
           ),
         ])
       : null,
     el('div', { className: 'detail-block' }, [
-      el('h4', {}, `Fuentes Activas y Verificadas Recuperadas (${fuentesList.length})`),
+      el('h4', {}, `Guías verificadas de respaldo (${fuentesList.length})`),
       fuentesList.length === 0
-        ? el('p', { className: 'field-hint' }, 'Sin fuentes asociadas.')
+        ? el('p', { className: 'field-hint' }, 'Sin guías de referencia asociadas.')
         : el(
             'div',
             { className: 'source-list' },
@@ -127,12 +126,12 @@ function renderRagResponseCard(data, { onRated } = {}) {
               el('div', { className: 'source-item' }, [
                 el('span', {}, [
                   el('strong', { textContent: `[${idx + 1}] KB-${f.articuloId} · ` }),
-                  el('span', { textContent: f.titulo || `Artículo #${f.articuloId}` }),
+                  el('span', { textContent: f.titulo || `Guía #${f.articuloId}` }),
                 ]),
                 el(
                   'span',
                   { className: 'hud-badge hud-badge--open' },
-                  `Similitud: ${(Number(f.similitud || 0) * 100).toFixed(1)}%`,
+                  `Coincidencia: ${(Number(f.similitud || 0) * 100).toFixed(1)}%`,
                 ),
               ]),
             ),
@@ -144,7 +143,7 @@ function renderRagResponseCard(data, { onRated } = {}) {
 
 export async function renderAsistenteView(
   container,
-  { query = {}, openApiConfigModal, enableDemoAndReload, disableDemoAndReload },
+  { query = {} },
 ) {
   const alertHost = el('div', {});
   const resultHost = el('div', {});
@@ -163,7 +162,7 @@ export async function renderAsistenteView(
     id: 'rag-descripcion',
     className: 'field-control',
     maxLength: 2000,
-    placeholder: 'Selecciona un incidente o ajusta la descripción técnica a consultar en Qdrant/RAG...',
+    placeholder: 'Selecciona un caso registrado o detalla los síntomas observados para buscar soluciones verificadas...',
   });
 
   const askBtn = el(
@@ -173,7 +172,7 @@ export async function renderAsistenteView(
       className: 'btn btn--primary',
       disabled: true,
     },
-    '✦ Generar Orientación Fundamentada',
+    '✦ Solicitar orientación',
   );
 
   function syncButtonState() {
@@ -188,12 +187,12 @@ export async function renderAsistenteView(
     clearContainer(historyHost);
     if (!selectedIncidenteId) {
       historyHost.appendChild(
-        el('p', { className: 'field-hint' }, 'Selecciona un incidente para consultar su historial de asistencias IA.'),
+        el('p', { className: 'field-hint text-justify' }, 'Selecciona un caso para visualizar las consultas previas y sus valoraciones.'),
       );
       return;
     }
 
-    historyHost.appendChild(createSkeletonBlock({ rows: 3, label: 'Cargando historial de consultas IA...' }));
+    historyHost.appendChild(createSkeletonBlock({ rows: 3, label: 'Consultando historial de asistencia...' }));
     try {
       const consultas = await irisApi.listarConsultasIncidente(selectedIncidenteId);
       clearContainer(historyHost);
@@ -201,12 +200,12 @@ export async function renderAsistenteView(
       if (!Array.isArray(consultas) || consultas.length === 0) {
         historyHost.appendChild(
           el('div', { className: 'hud-empty-state' }, [
-            el('div', { className: 'hud-empty-state__icon', 'aria-hidden': 'true' }, '✦'),
-            el('h3', { className: 'hud-empty-state__title' }, 'Sin asistencias previas en este incidente'),
+            el('div', { className: 'hud-empty-state__icon', 'aria-hidden': 'true' }, [createIcon('spark', 24)]),
+            el('h3', { className: 'hud-empty-state__title' }, 'Aún no hay consultas para este caso'),
             el(
               'p',
               { className: 'hud-empty-state__desc' },
-              'Ejecuta una consulta inteligente a la izquierda para registrar orientación técnica y fuentes.',
+              'Utiliza el panel izquierdo para buscar guías similares y obtener pasos recomendados de solución.',
             ),
           ]),
         );
@@ -220,16 +219,16 @@ export async function renderAsistenteView(
             el('span', { className: 'cell-id', textContent: `Consulta #${c.id} · ${formatDateTime(c.fechaCreacion)}` }),
             createStatusBadge(c.estado),
           ]),
-          el('p', { style: { fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '0.5rem' }, textContent: `"${c.descripcion}"` }),
+          el('p', { className: 'text-justify', style: { fontSize: '0.83rem', color: 'var(--text-muted)', marginBottom: '0.55rem' }, textContent: `«${c.descripcion}»` }),
           c.estado === 'Error'
             ? createAlert({
                 type: 'error',
-                title: 'Fallo controlado del servicio externo',
-                message: c.mensajeError || 'El servicio de asistencia no estuvo disponible.',
+                title: 'Asistencia no completada',
+                message: c.mensajeError || 'El servicio de orientación no pudo completar el análisis en ese intento.',
               })
             : null,
           c.estado === 'Sin resultados'
-            ? el('p', { className: 'field-hint' }, 'Sin artículos verificados que superaran el umbral de similitud.')
+            ? el('p', { className: 'field-hint text-justify' }, 'No se encontraron guías aprobadas con coincidencia suficiente.')
             : null,
           c.respuesta
             ? renderRagResponseCard(
@@ -254,7 +253,7 @@ export async function renderAsistenteView(
       historyHost.appendChild(
         createAlert({
           type: 'error',
-          title: 'No se pudo obtener el historial del incidente',
+          title: 'No se pudo cargar el historial',
           message: err.message,
         }),
       );
@@ -284,10 +283,10 @@ export async function renderAsistenteView(
         resultHost.appendChild(
           createSkeletonBlock({
             rows: 4,
-            label: 'Generando embedding, consultando Qdrant y validando fuentes activas en MySQL...',
+            label: 'Analizando el caso y buscando soluciones verificadas...',
           }),
         );
-        setBusy(askBtn, true, 'Consultando RAG vía Express...');
+        setBusy(askBtn, true, 'Analizando caso...');
 
         try {
           const respuesta = await irisApi.pedirAsistencia(selectedIncidenteId, cleanDesc);
@@ -303,7 +302,7 @@ export async function renderAsistenteView(
           resultHost.appendChild(
             createAlert({
               type: 'error',
-              title: 'Consulta registrada con error controlado (RNF03)',
+              title: 'No fue posible generar la orientación en este momento',
               message: err.message,
             }),
           );
@@ -316,19 +315,19 @@ export async function renderAsistenteView(
     },
     [
       el('div', { className: 'field-group' }, [
-        el('label', { className: 'field-label', for: 'rag-incidente-select' }, '1. Incidente Objetivo *'),
+        el('label', { className: 'field-label', for: 'rag-incidente-select' }, 'Caso de soporte a analizar *'),
         selectIncidente,
       ]),
       el('div', { className: 'field-group', style: { marginTop: '0.85rem' } }, [
         el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, [
-          el('label', { className: 'field-label', for: 'rag-descripcion' }, '2. Descripción Técnica para Búsqueda Semántica *'),
+          el('label', { className: 'field-label', for: 'rag-descripcion' }, 'Detalle de síntomas y contexto *'),
           charHint,
         ]),
         descInput,
         el(
           'span',
-          { className: 'field-hint' },
-          'RNF02/HU07: Una descripción vacía deshabilita el botón y nunca ejecuta el flujo inteligente.',
+          { className: 'field-hint text-justify' },
+          'El asistente redacta recomendaciones fundamentadas únicamente en artículos aprobados de tu organización, sin inventar procedimientos cuando no existe respaldo.',
         ),
       ]),
       el('div', { style: { marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' } }, [askBtn]),
@@ -338,11 +337,11 @@ export async function renderAsistenteView(
   const leftPanel = el('section', { className: 'hud-panel' }, [
     el('div', { className: 'section-header' }, [
       el('div', {}, [
-        el('h2', { className: 'section-header__title' }, 'Consulta Semántica y Orientación RAG'),
+        el('h2', { className: 'section-header__title' }, 'Consulta Inteligente y Orientación Verificada'),
         el(
           'p',
-          { className: 'section-header__desc' },
-          'Express valida la entrada, invoca n8n → Qdrant → Gemini y revalida cada fuente activa y verificada en MySQL.',
+          { className: 'section-header__desc text-justify' },
+          'Selecciona un incidente para comparar su descripción con la biblioteca de soluciones verificadas y recibir una guía estructurada paso a paso.',
         ),
       ]),
     ]),
@@ -353,8 +352,8 @@ export async function renderAsistenteView(
   const rightPanel = el('section', { className: 'hud-panel' }, [
     el('div', { className: 'section-header' }, [
       el('div', {}, [
-        el('h2', { className: 'section-header__title' }, 'Historial de Asistencias del Incidente'),
-        el('p', { className: 'section-header__desc' }, 'Trazabilidad de estados (Respondida, Sin resultados, Error) y calificación 1–5.'),
+        el('h2', { className: 'section-header__title' }, 'Historial de Consultas del Caso'),
+        el('p', { className: 'section-header__desc text-justify' }, 'Revisa las recomendaciones generadas anteriormente para este incidente y califica su efectividad.'),
       ]),
     ]),
     historyHost,
@@ -363,27 +362,10 @@ export async function renderAsistenteView(
   container.appendChild(alertHost);
   container.appendChild(el('div', { className: 'rag-layout' }, [leftPanel, rightPanel]));
 
-  if (isDemoModeEnabled()) {
-    alertHost.appendChild(
-      createAlert({
-        type: 'warning',
-        title: 'Modo Simulación Local activo',
-        message: 'El asistente simula localmente la recuperación sobre los 25 artículos verificados de la semilla.',
-        actions: [
-          el(
-            'button',
-            { type: 'button', className: 'btn btn--secondary btn--sm', onClick: disableDemoAndReload },
-            'Conectar a Express API Real',
-          ),
-        ],
-      }),
-    );
-  }
-
   try {
     incidentes = await irisApi.listarIncidentes();
     clearContainer(selectIncidente);
-    selectIncidente.appendChild(el('option', { value: '' }, 'Seleccionar un incidente registrado...'));
+    selectIncidente.appendChild(el('option', { value: '' }, 'Seleccionar un incidente...'));
     for (const inc of incidentes) {
       selectIncidente.appendChild(
         el(
@@ -406,24 +388,11 @@ export async function renderAsistenteView(
     syncButtonState();
     await loadHistorial();
   } catch (err) {
-    const actions = [
-      el('button', { type: 'button', className: 'btn btn--ghost btn--sm', onClick: openApiConfigModal }, 'Configurar Dirección API'),
-    ];
-    if (err.code === 'NETWORK_ERROR') {
-      actions.push(
-        el(
-          'button',
-          { type: 'button', className: 'btn btn--primary btn--sm', onClick: enableDemoAndReload },
-          'Activar Simulación Local (Semilla)',
-        ),
-      );
-    }
     alertHost.appendChild(
       createAlert({
         type: 'error',
-        title: 'No se pudieron cargar los incidentes para el Asistente IA',
+        title: 'No se pudieron cargar los casos disponibles',
         message: err.message,
-        actions,
       }),
     );
   }

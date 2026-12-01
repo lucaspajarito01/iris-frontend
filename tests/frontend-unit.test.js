@@ -16,7 +16,7 @@ import {
   normalizeBackendAnalytics,
   getIsoMondayWeekInfo,
 } from '../js/analytics-engine.js';
-import { buildTrendLineModel, niceCeiling } from '../js/charts.js';
+import { buildTrendLineModel, buildSmoothCurvePath, niceCeiling } from '../js/charts.js';
 import { createStaticServer } from '../server.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -150,6 +150,8 @@ describe('Pruebas Unitarias IRIS Frontend (INC-12 · INC-20 · INC-24)', () => {
 
     assert.ok(Number.isFinite(niceCeiling(1.6e308)));
     assert.equal(getIsoMondayWeekInfo('2026-08-31T10:00:00.000Z').key, '2026-W36');
+    assert.equal(buildSmoothCurvePath([]), '');
+    assert.ok(buildSmoothCurvePath([[10, 40], [50, 20], [90, 30]]).includes(' C '));
 
     // Normalizador de contrato backend /analitica/*
     const norm = normalizeBackendAnalytics({

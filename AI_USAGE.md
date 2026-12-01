@@ -1,6 +1,6 @@
 # Registro de Uso Responsable de Inteligencia Artificial (`AI_USAGE.md`)
 
-Documento de trazabilidad exigido por **RNF10 / HU12** y el **Anexo A** del Roadmap SCRUM para evidenciar las herramientas de IA empleadas como apoyo técnico, las decisiones tomadas por el equipo y las validaciones ejecutadas.
+Documento de trazabilidad exigido por **RNF10 / HU12** y el **Anexo A** del Roadmap SCRUM para evidenciar las herramientas de IA utilizadas como apoyo técnico, las decisiones de diseño e ingeniería adoptadas por el equipo y las validaciones realizadas sobre `iris-frontend`.
 
 ---
 
@@ -8,7 +8,7 @@ Documento de trazabilidad exigido por **RNF10 / HU12** y el **Anexo A** del Road
 
 | Herramienta | Modelo / Entorno | Integrante Responsable | Propósito General |
 |---|---|---|---|
-| Google Antigravity IDE | Asistente Agéntico de Ingeniería | Lucas Samuel Pajarito Surek (`Dev C` · Scrum Master) | Apoyo en maquetación CSS futurista responsive, estructuración modular ES2022 sin dependencias externas (*Zero-Bloat*), gráficos SVG interactivos y batería de pruebas con `node:test`. |
+| Google Antigravity IDE | Asistente Agéntico de Ingeniería | Lucas Samuel Pajarito Surek (`Dev C` · Scrum Master) | Apoyo en arquitectura modular ES2022 sin dependencias externas (*Zero-Bloat*), evolución del modelo visual ejecutivo Liquid-Glass, gráficos SVG con curvas cúbicas suaves y suites de pruebas automatizadas con `node:test`. |
 
 ---
 
@@ -16,34 +16,35 @@ Documento de trazabilidad exigido por **RNF10 / HU12** y el **Anexo A** del Road
 
 | Fecha | Tarea ClickUp | Componente / Archivo | Tipo de Apoyo de IA | Responsable |
 |---|---|---|---|---|
-| 29/11/2026 | `INC-12` | `server.mjs`, `js/config.js`, `js/api.js`, `js/ui.js`, `css/styles.css`, `index.html` | Estructuración del cliente HTTP con `ApiError`, menú lateral desplegable responsive y tokens CSS con la paleta de 6 colores definida. | Dev C (Lucas Pajarito) |
-| 29/11/2026 | `INC-20` | `js/views/incidentes.view.js`, `js/views/conocimiento.view.js`, `js/views/asistente.view.js` | Conexión de formularios, tablas reactivas, modales accesibles y manejo de estados de carga/error contra el contrato OpenAPI 3.1 de `iris-backend`. | Dev C (Lucas Pajarito) |
-| 29/11/2026 | `INC-24` | `js/analytics-engine.js`, `js/charts.js`, `js/views/dashboard.view.js`, `tests/*.test.js` | Construcción de 4 gráficos interactivos en JS puro + SVG, agregación verificable de los 7 indicadores SQL y pruebas automatizadas. | Dev C (Lucas Pajarito) |
+| 29/11/2026 | `INC-12` | `server.mjs`, `js/config.js`, `js/api.js`, `js/ui.js`, `index.html` | Construcción del servidor estático, cliente HTTP con `ApiError`, enrutador SPA y navegación lateral responsive. | Dev C (Lucas Pajarito) |
+| 29/11/2026 | `INC-20` | `js/views/incidentes.view.js`, `js/views/conocimiento.view.js` | Formularios validados, tablas interactivas, filtros combinados y conexión al contrato OpenAPI 3.1 de `iris-backend`. | Dev C (Lucas Pajarito) |
+| 29/11/2026 – 01/12/2026 | `INC-24` | `css/styles.css`, `js/charts.js`, `js/analytics-engine.js`, `js/views/dashboard.view.js` | Modelo visual Liquid-Glass inspirado en los mockups de referencia, justificación de textos, aplicación estricta de los 6 colores oficiales y 4 gráficos SVG interactivos. | Dev C (Lucas Pajarito) |
+| 01/12/2026 | `INC-26` · `INC-32` | `js/views/asistente.view.js`, `js/api.js`, `tests/*.test.js`, `README.md` | Pulido de experiencia orientada al cliente final sin exponer URLs ni rutas internas, respaldo local transparente, sincronización de guías y documentación final. | Dev C (Lucas Pajarito) |
 
 ---
 
 ## 3. Decisiones Técnicas Tomadas con Apoyo de IA
 
-1. **Gráficos interactivos en JavaScript puro + SVG (`js/charts.js`) sin librerías CDN externas:**
-   - *Alternativas consideradas:* Cargar `Chart.js` desde un CDN externo vs. construir generadores SVG interactivos propios en JavaScript puro.
-   - *Por qué se adoptó:* Cumple el criterio explícito de ClickUp (`INC-24`: *gráficos interactivos en JavaScript puro*), elimina fallos si el entorno local del evaluador no tiene salida a Internet, garantiza control exacto sobre la paleta `#06141B`–`#CCD0CF` y ofrece accesibilidad nativa por teclado (`tabindex="0"`, `role="status"`, `aria-live="polite"`).
-2. **Alineación estricta de puertos y direcciones (`:5500` → `:3000/api/v1`):**
-   - *Decisión:* Configurar `server.mjs` por defecto en el puerto `5500` y `DEFAULT_API_BASE_URL` en `http://localhost:3000/api/v1`.
-   - *Por qué se adoptó:* Tras inspeccionar `.env.example` y `docs/openapi.json` en `iris-backend`, `CORS_ORIGINS` autoriza explícitamente `http://localhost:5500,http://127.0.0.1:5500`, evitando bloqueos CORS en la integración del equipo.
-3. **Doble vía verificable para el Dashboard Analítico (`RNF06`):**
-   - *Decisión:* `fetchDashboardAnalytics` consulta primero los 7 endpoints `/api/v1/analitica/*`; si responden `404` mientras `INC-16` termina de integrarse en el backend, calcula exactamente las mismas fórmulas SQL (`TIMESTAMPDIFF(MINUTE, ...)` truncado y semanas ISO lunes `YEARWEEK(..., 1)`) sobre las filas reales devueltas por `GET /api/v1/incidentes`. En ningún escenario se estiman ni inventan cifras con IA.
+1. **Modelo visual Liquid-Glass y experiencia 100% orientada al cliente final:**
+   - *Problema detectado:* Mostrar indicadores técnicos como `API: localhost:3000/api/v1` o siglas internas restaba claridad ejecutiva para el usuario final.
+   - *Decisión adoptada:* Reemplazar toda telemetría técnica visible por un indicador limpio de servicio (*Servicio en línea* / *Modo autónomo activo*), aplicar contenedores flotantes esmerilados con píldoras elevadas siguiendo las imágenes de referencia, justificar los párrafos descriptivos (`text-align: justify`) y verificar mediante pruebas automatizadas que ni `index.html` ni las vistas renderizadas expongan rutas o puertos internos.
+2. **Gráficos ejecutivos en JavaScript puro + SVG con curvas suaves (`js/charts.js`):**
+   - *Alternativas consideradas:* Dependencias externas por CDN vs. motor vectorial propio en JavaScript puro.
+   - *Por qué se adoptó:* Garantiza funcionamiento 100% offline, respeta exactamente la paleta `#06141B`–`#CCD0CF`, incorpora interpolación cúbica suave (`buildSmoothCurvePath`), barras tipo cápsula y anillo segmentado con soporte de teclado (`tabindex="0"`, `role="status"`).
+3. **Respaldo autónomo transparente y verificabilidad SQL (`RNF06`):**
+   - *Decisión:* Si el servidor Express está encendido, `irisApi` consume en tiempo real `/api/v1/*` (incluyendo los 7 endpoints `/api/v1/analitica/*`); si el cliente abre la interfaz sin backend levantado (`NETWORK_ERROR`), conmuta de forma transparente al almacén determinista (`SEMILLA_FIJA = 20260831`) sin mostrar errores técnicos de red ni cifras inventadas.
 
 ---
 
 ## 4. Verificación Realizada
 
-- **Contraste de contrato API:** Se verificaron contra `docs/openapi.json` y los validadores de `iris-backend` los nombres exactos en `camelCase` (`categoriaId`, `prioridadId`, `estadoId`, `usuarioId`, `desde`, `hasta`, `activo`, `verificado`, `puntuacion`, `comentario`) y la estructura de errores `{ ok: false, status, message, details: [{ campo, mensaje }] }`.
-- **Paridad matemática con la semilla SQL (`SEMILLA_FIJA = 20260831`):** Se comprobó mediante `tests/frontend-unit.test.js` que sobre los 150 incidentes de la semilla se obtienen exactamente `105` resueltos/cerrados (`70.0%` de tasa de resolución), `25` fuentes activas y verificadas de `28` artículos, y las `12` semanas ISO con conteos `[10, 11, 12, 13, 12, 14, 13, 12, 13, 14, 13, 13]`.
-- **Pruebas automatizadas (`npm test`):** Ejecución de 3 suites con `node:test` cubriendo pruebas unitarias, integración HTTP de extremo a extremo (incluyendo códigos `200`, `201`, `400`, `404` y `429`) y montaje funcional de vistas DOM y gráficos SVG.
+- **Paridad con la semilla determinista (`20260831`):** Comprobación exacta de `150` incidentes, `105` resueltos/cerrados (`70.0%`), `28` guías (`25` activas y verificadas) y la serie de `12` semanas ISO `[10, 11, 12, 13, 12, 14, 13, 12, 13, 14, 13, 13]`.
+- **Auditoría automatizada de interfaz limpia:** Aserciones en `tests/frontend-dom-views.test.js` que verifican cero apariciones de `localhost:3000` o `/api/v1` en las vistas y presencia de justificación tipográfica (`.text-justify`).
+- **Validación responsiva multi-dispositivo:** Revisión en anchos de escritorio (`1512px`), tablet (`834px`) y móvil (`390px`), comprobando proporciones del menú lateral, tarjetas Bento y legibilidad.
 
 ---
 
 ## 5. Qué NO se Delegó a la IA
 
-- La definición de requerimientos funcionales (`RF01`–`RF08`), reglas de negocio (prohibición de consumir n8n/Qdrant desde el navegador, exigencia de artículos activos y verificados, rechazo de descripciones vacías) y diseño de la paleta visual corporativa.
-- El diseño del modelo relacional, la semilla determinista del equipo (`20260831`), la gobernanza de ramas SCRUM (`main`, `develop`, `feature/INC-*`) y la revisión cruzada mediante Pull Requests entre los tres desarrolladores.
+- La definición de los requerimientos funcionales y no funcionales del proyecto, la selección de la paleta corporativa de 6 colores y el modelo estético de referencia entregado por el equipo.
+- La gobernanza de ramas protegidas (`main`, `develop`), la partición de tareas en ClickUp y la validación humana de los criterios de aceptación antes de cada integración.

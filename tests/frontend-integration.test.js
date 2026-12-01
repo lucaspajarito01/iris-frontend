@@ -427,6 +427,19 @@ describe('Integración E2E Cliente Frontend <-> Contrato OpenAPI 3.1 de iris-bac
     assert.equal(viaFallbackSql.source, 'api-incidentes-sql');
     assert.ok(viaFallbackSql.resumen.totalIncidentes > 0);
     assert.equal(viaFallbackSql.categoriaRecurrente.categoria, 'Conectividad');
+
+    // Camino 3: Cuando no hay backend activo (NETWORK_ERROR) -> conmuta transparente al modo autónomo sin errores visibles
+    const prevUrl = globalThis.window.__IRIS_API_URL__;
+    globalThis.window.__IRIS_API_URL__ = 'http://127.0.0.1:1/api/v1';
+    try {
+      const viaAutonomous = await fetchDashboardAnalytics({}, catalogos, { granularidad: 'semanal' });
+      assert.equal(viaAutonomous.source, 'simulacion-semilla-sql');
+      assert.equal(viaAutonomous.resumen.totalIncidentes, 150);
+      assert.equal(viaAutonomous.resumen.tasaResolucionPct, 70);
+    } finally {
+      globalThis.window.__IRIS_API_URL__ = prevUrl;
+      await irisApi.health();
+    }
   });
 
   it('5. Valida conexión del Asistente RAG y calificación 1-5 (rechazo de descripción vacía)', async () => {

@@ -1,7 +1,6 @@
 /**
- * IRIS · Motor de Gráficos Interactivos en JavaScript Puro + SVG (INC-24 · RF07 · HU09)
- * 4 visualizaciones interactivas con soporte de teclado, tooltips accesibles (role="status")
- * y endurecimiento numérico contra NaN / Infinity / XSS, fieles a la paleta futurista oficial.
+ * IRIS · Gráficos Ejecutivos Interactivos en JavaScript Puro + SVG (Estilo Liquid-Glass)
+ * Curvas suaves Bézier, cápsulas redondeadas, anillos luminosos y soporte completo de teclado.
  */
 
 import { PALETTE } from './config.js';
@@ -15,7 +14,7 @@ function safeNonNeg(value) {
 export function niceCeiling(maxValue, fallback = 10) {
   const safeMax = safeNonNeg(maxValue);
   const base = Math.max(safeNonNeg(fallback), safeMax);
-  const raw = base * 1.12;
+  const raw = base * 1.14;
   if (!Number.isFinite(raw)) return safeMax || fallback;
   if (raw <= 10) return Math.max(1, Math.ceil(raw));
   const mag = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -24,9 +23,27 @@ export function niceCeiling(maxValue, fallback = 10) {
   return Number.isFinite(ceiled) ? ceiled : safeMax;
 }
 
+/**
+ * Construye un trazado SVG curvo suave mediante interpolación cúbica monótona horizontal.
+ */
+export function buildSmoothCurvePath(coords = []) {
+  if (!Array.isArray(coords) || coords.length === 0) return '';
+  if (coords.length === 1) return `M ${coords[0][0]} ${coords[0][1]}`;
+  let d = `M ${coords[0][0]} ${coords[0][1]}`;
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const [x0, y0] = coords[i];
+    const [x1, y1] = coords[i + 1];
+    const cx = Number(((x0 + x1) / 2).toFixed(2));
+    d += ` C ${cx} ${y0}, ${cx} ${y1}, ${x1} ${y1}`;
+  }
+  return d;
+}
+
 /* ==========================================================================
-   1. Gráfico de Barras Interactivas: Incidentes por Categoría (Frecuencia + %)
+   1. Barras Tipo Cápsula Redondeada: Incidencia por Categoría
    ========================================================================== */
+const CATEGORY_ACCENTS = ['#7bc7dd', '#5cd6b3', '#CCD0CF', '#9BA8AB', '#eab364'];
+
 export function createCategoryBarChart(items = [], { onSelectCategory = null } = {}) {
   const safeItems = Array.isArray(items)
     ? items.map((x) => ({
@@ -39,86 +56,74 @@ export function createCategoryBarChart(items = [], { onSelectCategory = null } =
 
   const tooltip = el('div', { className: 'chart-tooltip', role: 'status', 'aria-live': 'polite' });
 
-  const width = 620;
-  const rowH = 44;
-  const padTop = 18;
-  const padBottom = 20;
-  const padLeft = 152;
-  const padRight = 98;
+  const width = 560;
+  const rowH = 48;
+  const padTop = 14;
+  const padBottom = 14;
+  const padLeft = 150;
+  const padRight = 96;
   const plotW = width - padLeft - padRight;
-  const height = Math.max(180, padTop + padBottom + Math.max(1, safeItems.length) * rowH);
+  const height = Math.max(185, padTop + padBottom + Math.max(1, safeItems.length) * rowH);
 
   const svg = svgEl('svg', {
     class: 'chart-svg',
     viewBox: `0 0 ${width} ${height}`,
     role: 'img',
-    'aria-label': 'Gráfico de barras de incidentes por categoría con frecuencia y porcentaje',
+    'aria-label': 'Distribución de casos por categoría tecnológica',
   });
-  svg.appendChild(svgEl('title', {}, 'Incidentes por Categoría'));
+  svg.appendChild(svgEl('title', {}, 'Incidencia por Categoría'));
 
   const totalSum = safeItems.reduce((s, x) => s + x.total, 0);
   if (safeItems.length === 0 || totalSum === 0) {
     svg.appendChild(
       svgEl(
         'text',
-        {
-          x: width / 2,
-          y: height / 2,
-          'text-anchor': 'middle',
-          fill: PALETTE.MIST,
-          'font-size': '13',
-        },
-        'Sin incidentes registrados en este filtro para graficar por categoría.',
+        { x: width / 2, y: height / 2, 'text-anchor': 'middle', fill: PALETTE.MIST, 'font-size': '13' },
+        'No se registran casos en el periodo seleccionado.',
       ),
     );
-    tooltip.textContent = 'Sin datos en el rango seleccionado.';
+    tooltip.textContent = 'Ajusta los filtros superiores para explorar otros periodos.';
   } else {
     const maxVal = niceCeiling(Math.max(...safeItems.map((i) => i.total)), 5);
 
-    const defs = svgEl('defs');
-    const grad = svgEl('linearGradient', { id: 'irisBarGrad', x1: '0%', y1: '0%', x2: '100%', y2: '0%' });
-    grad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': PALETTE.STEEL }));
-    grad.appendChild(svgEl('stop', { offset: '65%', 'stop-color': PALETTE.MIST }));
-    grad.appendChild(svgEl('stop', { offset: '100%', 'stop-color': PALETTE.ICE }));
-    defs.appendChild(grad);
-    svg.appendChild(defs);
-
     safeItems.forEach((item, idx) => {
       const yCenter = padTop + idx * rowH + rowH / 2;
-      const barH = 20;
+      const barH = 12;
       const barY = yCenter - barH / 2;
-      const barW = Math.max(item.total > 0 ? 4 : 0, Number(((item.total / maxVal) * plotW).toFixed(2)));
+      const barW = Math.max(item.total > 0 ? 8 : 0, Number(((item.total / maxVal) * plotW).toFixed(2)));
+      const accent = CATEGORY_ACCENTS[idx % CATEGORY_ACCENTS.length];
 
-      // Pista de fondo (#253745)
+      // Pista translúcida redondeada
       svg.appendChild(
         svgEl('rect', {
           x: padLeft,
           y: barY,
           width: plotW,
           height: barH,
-          rx: 5,
-          fill: PALETTE.SLATE_DARK,
-          opacity: '0.65',
+          rx: 6,
+          fill: PALETTE.ABYSS,
+          opacity: '0.72',
         }),
       );
 
-      // Barra activa
-      const rect = svgEl('rect', {
-        x: padLeft,
-        y: barY,
-        width: barW,
-        height: barH,
-        rx: 5,
-        fill: 'url(#irisBarGrad)',
-      });
-      svg.appendChild(rect);
+      // Cápsula luminosa
+      svg.appendChild(
+        svgEl('rect', {
+          x: padLeft,
+          y: barY,
+          width: barW,
+          height: barH,
+          rx: 6,
+          fill: accent,
+        }),
+      );
 
-      // Etiqueta izquierda
+      // Nombre de categoría
       svg.appendChild(
         svgEl(
           'text',
           {
-            x: padLeft - 12,
+            x: padLeft - 14,
             y: yCenter + 4,
             'text-anchor': 'end',
             fill: PALETTE.ICE,
@@ -129,38 +134,37 @@ export function createCategoryBarChart(items = [], { onSelectCategory = null } =
         ),
       );
 
-      // Valor derecho (frecuencia + porcentaje)
+      // Cantidad y porcentaje
       svg.appendChild(
         svgEl(
           'text',
           {
-            x: padLeft + plotW + 10,
+            x: padLeft + plotW + 12,
             y: yCenter + 4,
             'text-anchor': 'start',
-            fill: PALETTE.ICE,
+            fill: PALETTE.MIST,
             'font-size': '12',
-            'font-family': 'monospace',
+            'font-weight': '600',
           },
-          `${item.total} (${item.porcentaje.toFixed(1)}%)`,
+          `${item.total} · ${item.porcentaje.toFixed(0)}%`,
         ),
       );
 
-      // Zona interactiva accesible
       const hit = svgEl('rect', {
-        x: 8,
+        x: 6,
         y: yCenter - rowH / 2 + 2,
-        width: width - 16,
+        width: width - 12,
         height: rowH - 4,
-        rx: 6,
+        rx: 10,
         fill: 'transparent',
         tabindex: '0',
         role: 'button',
         style: 'cursor:pointer;',
-        'aria-label': `${item.categoria}: ${item.total} incidentes (${item.porcentaje.toFixed(1)}%)`,
+        'aria-label': `${item.categoria}: ${item.total} casos (${item.porcentaje.toFixed(1)}%)`,
       });
 
       const showInfo = () => {
-        tooltip.textContent = `${item.categoria} · Frecuencia: ${item.total} incidentes · Participación: ${item.porcentaje.toFixed(1)}%${onSelectCategory ? ' (Clic para filtrar)' : ''}`;
+        tooltip.textContent = `${item.categoria}: ${item.total} casos registrados (${item.porcentaje.toFixed(1)}% del total)`;
       };
       hit.addEventListener('mouseenter', showInfo);
       hit.addEventListener('focus', showInfo);
@@ -178,14 +182,14 @@ export function createCategoryBarChart(items = [], { onSelectCategory = null } =
     });
 
     const first = safeItems[0];
-    tooltip.textContent = `Mayor recurrencia: ${first.categoria} con ${first.total} incidentes (${first.porcentaje.toFixed(1)}%).`;
+    tooltip.textContent = `Mayor volumen en ${first.categoria}: ${first.total} casos (${first.porcentaje.toFixed(1)}%).`;
   }
 
   return el('article', { className: 'hud-panel chart-card' }, [
     el('div', { className: 'section-header', style: { marginBottom: '0.2rem' } }, [
       el('div', {}, [
-        el('h3', { className: 'section-header__title' }, 'Incidentes por Categoría'),
-        el('p', { className: 'section-header__desc' }, 'Frecuencia absoluta y porcentaje sobre el periodo (clic en barra para filtrar)'),
+        el('h3', { className: 'section-header__title' }, 'Incidencia por Categoría'),
+        el('p', { className: 'section-header__desc' }, 'Selecciona una barra para filtrar el panel por área'),
       ]),
     ]),
     el('div', { className: 'chart-svg-wrap' }, [svg]),
@@ -194,11 +198,11 @@ export function createCategoryBarChart(items = [], { onSelectCategory = null } =
 }
 
 /* ==========================================================================
-   2. Gráfico de Línea y Área: Tendencia Semanal / Diaria de Incidentes
+   2. Gráfico de Área con Curva Suave: Evolución de Casos
    ========================================================================== */
 export function buildTrendLineModel(
   serie = [],
-  { width = 640, height = 250, padLeft = 44, padRight = 24, padTop = 20, padBottom = 42 } = {},
+  { width = 680, height = 248, padLeft = 42, padRight = 22, padTop = 20, padBottom = 40 } = {},
 ) {
   const safe = Array.isArray(serie)
     ? serie.map((pt, idx) => ({
@@ -248,23 +252,23 @@ export function createTrendLineChart(
     class: 'chart-svg',
     viewBox: `0 0 ${width} ${height}`,
     role: 'img',
-    'aria-label': `Evolución ${granularidad} de incidentes registrados y resueltos`,
+    'aria-label': `Evolución ${granularidad} de incidentes reportados y resueltos`,
   });
-  svg.appendChild(svgEl('title', {}, `Tendencia ${granularidad} de incidentes`));
+  svg.appendChild(svgEl('title', {}, 'Evolución de Incidentes'));
 
   if (points.length === 0) {
     svg.appendChild(
       svgEl(
         'text',
         { x: width / 2, y: height / 2, 'text-anchor': 'middle', fill: PALETTE.MIST, 'font-size': '13' },
-        'No hay serie temporal disponible para los filtros seleccionados.',
+        'Sin registros disponibles para graficar la evolución en este periodo.',
       ),
     );
-    tooltip.textContent = 'Sin serie temporal en este rango.';
+    tooltip.textContent = 'No hay actividad registrada con los filtros actuales.';
   } else {
     const defs = svgEl('defs');
-    const areaGrad = svgEl('linearGradient', { id: 'irisTrendArea', x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
-    areaGrad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': PALETTE.ICE, 'stop-opacity': '0.26' }));
+    const areaGrad = svgEl('linearGradient', { id: 'irisSmoothArea', x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
+    areaGrad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': '#7bc7dd', 'stop-opacity': '0.38' }));
     areaGrad.appendChild(svgEl('stop', { offset: '100%', 'stop-color': PALETTE.ABYSS, 'stop-opacity': '0.02' }));
     defs.appendChild(areaGrad);
     svg.appendChild(defs);
@@ -280,7 +284,7 @@ export function createTrendLineChart(
           x2: padLeft + plotW,
           y2: y,
           stroke: PALETTE.STEEL,
-          'stroke-opacity': i === 0 ? '0.75' : '0.32',
+          'stroke-opacity': i === 0 ? '0.6' : '0.24',
           'stroke-dasharray': i === 0 ? 'none' : '4 4',
         }),
       );
@@ -288,12 +292,11 @@ export function createTrendLineChart(
         svgEl(
           'text',
           {
-            x: padLeft - 8,
+            x: padLeft - 10,
             y: y + 4,
             'text-anchor': 'end',
             fill: PALETTE.MIST,
             'font-size': '11',
-            'font-family': 'monospace',
           },
           String(Math.round(maxY * ratio)),
         ),
@@ -301,29 +304,29 @@ export function createTrendLineChart(
     }
 
     if (points.length > 1) {
-      const dArea = `M ${points[0].x} ${baselineY} L ${points.map((p) => `${p.x} ${p.yTotal}`).join(' L ')} L ${points[points.length - 1].x} ${baselineY} Z`;
-      svg.appendChild(svgEl('path', { d: dArea, fill: 'url(#irisTrendArea)' }));
+      const totalCoords = points.map((p) => [p.x, p.yTotal]);
+      const resCoords = points.map((p) => [p.x, p.yRes]);
+      const curveTotal = buildSmoothCurvePath(totalCoords);
+      const curveRes = buildSmoothCurvePath(resCoords);
+      const areaPath = `${curveTotal} L ${points[points.length - 1].x} ${baselineY} L ${points[0].x} ${baselineY} Z`;
 
+      svg.appendChild(svgEl('path', { d: areaPath, fill: 'url(#irisSmoothArea)' }));
       svg.appendChild(
-        svgEl('polyline', {
+        svgEl('path', {
+          d: curveTotal,
           fill: 'none',
-          stroke: PALETTE.ICE,
-          'stroke-width': '2.8',
+          stroke: '#7bc7dd',
+          'stroke-width': '3',
           'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          points: points.map((p) => `${p.x},${p.yTotal}`).join(' '),
         }),
       );
-
       svg.appendChild(
-        svgEl('polyline', {
+        svgEl('path', {
+          d: curveRes,
           fill: 'none',
           stroke: '#5cd6b3',
-          'stroke-width': '2.1',
-          'stroke-dasharray': '5 4',
+          'stroke-width': '2.3',
           'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          points: points.map((p) => `${p.x},${p.yRes}`).join(' '),
         }),
       );
     }
@@ -334,14 +337,15 @@ export function createTrendLineChart(
       x2: points[points.length - 1].x,
       y2: baselineY,
       stroke: PALETTE.ICE,
-      'stroke-opacity': '0.35',
+      'stroke-opacity': '0.3',
       'stroke-dasharray': '3 3',
     });
     svg.appendChild(guide);
 
-    const labelStep = Math.max(1, Math.ceil(points.length / 8));
+    const labelStep = Math.max(1, Math.ceil(points.length / 7));
     points.forEach((p, idx) => {
       if (idx % labelStep === 0 || idx === points.length - 1) {
+        const cleanLabel = p.label.replace(/\s*\(.*\)/, '');
         svg.appendChild(
           svgEl(
             'text',
@@ -350,9 +354,9 @@ export function createTrendLineChart(
               y: baselineY + 22,
               'text-anchor': 'middle',
               fill: PALETTE.MIST,
-              'font-size': '10.5',
+              'font-size': '11',
             },
-            p.label.length > 12 ? p.label.slice(0, 11) : p.label,
+            cleanLabel,
           ),
         );
       }
@@ -362,9 +366,9 @@ export function createTrendLineChart(
           cx: p.x,
           cy: p.yTotal,
           r: '4.2',
-          fill: PALETTE.ICE,
-          stroke: PALETTE.ABYSS,
-          'stroke-width': '1.6',
+          fill: '#7bc7dd',
+          stroke: PALETTE.OBSIDIAN,
+          'stroke-width': '1.8',
         }),
       );
 
@@ -372,27 +376,27 @@ export function createTrendLineChart(
         svgEl('circle', {
           cx: p.x,
           cy: p.yRes,
-          r: '3.4',
+          r: '3.5',
           fill: '#5cd6b3',
-          stroke: PALETTE.ABYSS,
-          'stroke-width': '1.2',
+          stroke: PALETTE.OBSIDIAN,
+          'stroke-width': '1.5',
         }),
       );
 
       const hit = svgEl('circle', {
         cx: p.x,
         cy: p.yTotal,
-        r: '14',
+        r: '15',
         fill: 'transparent',
         tabindex: '0',
         role: 'button',
         style: 'cursor:pointer;',
-        'aria-label': `${p.fullLabel}: ${p.total} registrados, ${p.resueltos} resueltos`,
+        'aria-label': `${p.fullLabel}: ${p.total} reportados, ${p.resueltos} resueltos`,
       });
       const activate = () => {
         guide.setAttribute('x1', String(p.x));
         guide.setAttribute('x2', String(p.x));
-        tooltip.textContent = `${p.fullLabel} · Registrados: ${p.total} · Resueltos/Cerrados: ${p.resueltos}`;
+        tooltip.textContent = `${p.fullLabel} · Reportados: ${p.total} · Resueltos: ${p.resueltos}`;
       };
       hit.addEventListener('mouseenter', activate);
       hit.addEventListener('focus', activate);
@@ -401,7 +405,7 @@ export function createTrendLineChart(
     });
 
     const last = points[points.length - 1];
-    tooltip.textContent = `${last.fullLabel} · Registrados: ${last.total} · Resueltos/Cerrados: ${last.resueltos}`;
+    tooltip.textContent = `${last.fullLabel} · Reportados: ${last.total} · Resueltos: ${last.resueltos}`;
   }
 
   const toggleGroup = onGranularityChange
@@ -413,7 +417,7 @@ export function createTrendLineChart(
             className: `chip ${granularidad === 'semanal' ? 'is-active' : ''}`,
             onClick: () => onGranularityChange('semanal'),
           },
-          'Semanal (ISO)',
+          'Semanal',
         ),
         el(
           'button',
@@ -430,8 +434,8 @@ export function createTrendLineChart(
   return el('article', { className: 'hud-panel chart-card' }, [
     el('div', { className: 'section-header', style: { marginBottom: '0.2rem' } }, [
       el('div', {}, [
-        el('h3', { className: 'section-header__title' }, 'Tendencia Temporal de Incidentes'),
-        el('p', { className: 'section-header__desc' }, 'Línea continua (#CCD0CF): total creados · Línea punteada: resueltos'),
+        el('h3', { className: 'section-header__title' }, 'Evolución de Solicitudes en el Tiempo'),
+        el('p', { className: 'section-header__desc' }, ' Azul claro: casos recibidos · Verde: casos solucionados'),
       ]),
       toggleGroup,
     ]),
@@ -441,14 +445,14 @@ export function createTrendLineChart(
 }
 
 /* ==========================================================================
-   3. Gráfico Dona + Desglose: Distribución por Prioridad
+   3. Anillo Luminoso + Leyenda Ejecutiva: Distribución por Prioridad
    ========================================================================== */
 const PRIORITY_TONES = Object.freeze({
   crítica: '#ef6b73',
   critica: '#ef6b73',
   alta: '#eab364',
-  media: PALETTE.ICE,
-  baja: PALETTE.STEEL,
+  media: '#7bc7dd',
+  baja: '#5cd6b3',
 });
 
 export function createPriorityDistributionChart(items = [], { onSelectPriority = null } = {}) {
@@ -464,40 +468,40 @@ export function createPriorityDistributionChart(items = [], { onSelectPriority =
   const total = safe.reduce((s, p) => s + p.total, 0);
   const tooltip = el('div', { className: 'chart-tooltip', role: 'status', 'aria-live': 'polite' });
 
-  const width = 620;
-  const height = 240;
-  const cx = 135;
-  const cy = 120;
-  const radius = 76;
+  const width = 580;
+  const height = 236;
+  const cx = 126;
+  const cy = 118;
+  const radius = 74;
   const circumference = 2 * Math.PI * radius;
 
   const svg = svgEl('svg', {
     class: 'chart-svg',
     viewBox: `0 0 ${width} ${height}`,
     role: 'img',
-    'aria-label': 'Distribución de incidentes por nivel de prioridad',
+    'aria-label': 'Proporción de incidentes según nivel de prioridad',
   });
-  svg.appendChild(svgEl('title', {}, 'Incidentes por Prioridad'));
+  svg.appendChild(svgEl('title', {}, 'Distribución por Prioridad'));
 
   if (total === 0) {
     svg.appendChild(
       svgEl(
         'text',
         { x: width / 2, y: height / 2, 'text-anchor': 'middle', fill: PALETTE.MIST, 'font-size': '13' },
-        'Sin incidentes para calcular distribución por prioridad.',
+        'Sin casos en el filtro actual para mostrar prioridades.',
       ),
     );
-    tooltip.textContent = 'Sin distribución disponible.';
+    tooltip.textContent = 'No hay casos activos bajo estos criterios.';
   } else {
-    // Anillo base
     svg.appendChild(
       svgEl('circle', {
         cx,
         cy,
         r: radius,
         fill: 'none',
-        stroke: PALETTE.SLATE_DARK,
-        'stroke-width': '24',
+        stroke: PALETTE.ABYSS,
+        'stroke-width': '22',
+        opacity: '0.75',
       }),
     );
 
@@ -510,7 +514,7 @@ export function createPriorityDistributionChart(items = [], { onSelectPriority =
 
       const color =
         PRIORITY_TONES[item.prioridad.toLowerCase()] ||
-        [PALETTE.ICE, PALETTE.MIST, PALETTE.STEEL, PALETTE.SLATE_DARK][idx % 4];
+        ['#7bc7dd', '#5cd6b3', PALETTE.ICE, PALETTE.MIST][idx % 4];
 
       if (dashLen > 0) {
         const arc = svgEl('circle', {
@@ -519,18 +523,18 @@ export function createPriorityDistributionChart(items = [], { onSelectPriority =
           r: radius,
           fill: 'none',
           stroke: color,
-          'stroke-width': '24',
+          'stroke-width': '22',
           'stroke-dasharray': `${dashLen} ${Number(circumference.toFixed(2))}`,
           'stroke-dashoffset': dashOffset,
           transform: `rotate(-90 ${cx} ${cy})`,
           tabindex: '0',
           role: 'button',
           style: 'cursor:pointer;',
-          'aria-label': `Prioridad ${item.prioridad}: ${item.total} incidentes (${item.porcentaje.toFixed(1)}%)`,
+          'aria-label': `Prioridad ${item.prioridad}: ${item.total} casos (${item.porcentaje.toFixed(1)}%)`,
         });
 
         const activate = () => {
-          tooltip.textContent = `Prioridad ${item.prioridad} · ${item.total} incidentes (${item.porcentaje.toFixed(1)}%)${onSelectPriority ? ' · Clic para filtrar' : ''}`;
+          tooltip.textContent = `Prioridad ${item.prioridad}: ${item.total} casos (${item.porcentaje.toFixed(1)}% del total)`;
         };
         arc.addEventListener('mouseenter', activate);
         arc.addEventListener('focus', activate);
@@ -541,16 +545,15 @@ export function createPriorityDistributionChart(items = [], { onSelectPriority =
         svg.appendChild(arc);
       }
 
-      // Leyenda lateral interactiva a la derecha del anillo
-      const legendY = 44 + idx * 44;
-      const barMaxW = 190;
+      const legendY = 42 + idx * 44;
+      const barMaxW = 185;
       const barW = Number((ratio * barMaxW).toFixed(2));
 
-      svg.appendChild(svgEl('circle', { cx: 274, cy: legendY - 4, r: 6, fill: color }));
+      svg.appendChild(svgEl('circle', { cx: 258, cy: legendY - 4, r: 5.5, fill: color }));
       svg.appendChild(
         svgEl(
           'text',
-          { x: 288, y: legendY, fill: PALETTE.ICE, 'font-size': '12.5', 'font-weight': '600' },
+          { x: 272, y: legendY, fill: PALETTE.ICE, 'font-size': '12.5', 'font-weight': '600' },
           item.prioridad,
         ),
       );
@@ -558,65 +561,64 @@ export function createPriorityDistributionChart(items = [], { onSelectPriority =
         svgEl(
           'text',
           {
-            x: 594,
+            x: 556,
             y: legendY,
             'text-anchor': 'end',
             fill: PALETTE.MIST,
             'font-size': '12',
-            'font-family': 'monospace',
+            'font-weight': '600',
           },
-          `${item.total} (${item.porcentaje.toFixed(1)}%)`,
+          `${item.porcentaje.toFixed(0)}% · ${item.total}`,
         ),
       );
       svg.appendChild(
         svgEl('rect', {
-          x: 288,
+          x: 272,
           y: legendY + 8,
           width: barMaxW,
-          height: 7,
-          rx: 3.5,
-          fill: PALETTE.SLATE_DARK,
+          height: 6.5,
+          rx: 3.25,
+          fill: PALETTE.ABYSS,
+          opacity: '0.75',
         }),
       );
       svg.appendChild(
         svgEl('rect', {
-          x: 288,
+          x: 272,
           y: legendY + 8,
           width: barW,
-          height: 7,
-          rx: 3.5,
+          height: 6.5,
+          rx: 3.25,
           fill: color,
         }),
       );
 
       const rowHit = svgEl('rect', {
-        x: 264,
+        x: 248,
         y: legendY - 16,
-        width: 340,
+        width: 318,
         height: 36,
-        rx: 6,
+        rx: 8,
         fill: 'transparent',
         style: 'cursor:pointer;',
       });
       rowHit.addEventListener('mouseenter', () => {
-        tooltip.textContent = `Prioridad ${item.prioridad} · ${item.total} incidentes (${item.porcentaje.toFixed(1)}%)`;
+        tooltip.textContent = `Prioridad ${item.prioridad}: ${item.total} casos (${item.porcentaje.toFixed(1)}%)`;
       });
       rowHit.addEventListener('click', () => onSelectPriority?.(item.prioridadId));
       svg.appendChild(rowHit);
     });
 
-    // Lectura central del anillo
     svg.appendChild(
       svgEl(
         'text',
         {
           x: cx,
-          y: cy + 2,
+          y: cy + 3,
           'text-anchor': 'middle',
           fill: PALETTE.ICE,
           'font-size': '22',
           'font-weight': '800',
-          'font-family': 'monospace',
         },
         String(total),
       ),
@@ -624,19 +626,19 @@ export function createPriorityDistributionChart(items = [], { onSelectPriority =
     svg.appendChild(
       svgEl(
         'text',
-        { x: cx, y: cy + 20, 'text-anchor': 'middle', fill: PALETTE.MIST, 'font-size': '10.5' },
-        'INCIDENTES',
+        { x: cx, y: cy + 20, 'text-anchor': 'middle', fill: PALETTE.MIST, 'font-size': '11' },
+        'Total casos',
       ),
     );
 
-    tooltip.textContent = `Distribución calculada sobre ${total} incidentes activos.`;
+    tooltip.textContent = `Resumen sobre ${total} casos clasificados por nivel de urgencia.`;
   }
 
   return el('article', { className: 'hud-panel chart-card' }, [
     el('div', { className: 'section-header', style: { marginBottom: '0.2rem' } }, [
       el('div', {}, [
         el('h3', { className: 'section-header__title' }, 'Distribución por Prioridad'),
-        el('p', { className: 'section-header__desc' }, 'Proporción por severidad operativa (clic en segmento para filtrar)'),
+        el('p', { className: 'section-header__desc' }, 'Haz clic en cualquier prioridad para enfocar la vista'),
       ]),
     ]),
     el('div', { className: 'chart-svg-wrap' }, [svg]),
@@ -645,7 +647,7 @@ export function createPriorityDistributionChart(items = [], { onSelectPriority =
 }
 
 /* ==========================================================================
-   4. Gráfico de Columnas: Tiempo Promedio de Resolución por Categoría (Horas)
+   4. Columnas Tipo Cápsula Vertical: Tiempo Promedio de Atención por Área
    ========================================================================== */
 export function createResolutionTimeChart(items = [], globalAvgHours = null) {
   const safe = Array.isArray(items)
@@ -659,12 +661,12 @@ export function createResolutionTimeChart(items = [], globalAvgHours = null) {
 
   const tooltip = el('div', { className: 'chart-tooltip', role: 'status', 'aria-live': 'polite' });
 
-  const width = 620;
-  const height = 245;
-  const padLeft = 48;
-  const padRight = 24;
+  const width = 580;
+  const height = 236;
+  const padLeft = 46;
+  const padRight = 20;
   const padTop = 24;
-  const padBottom = 46;
+  const padBottom = 42;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
   const baselineY = padTop + plotH;
@@ -673,9 +675,9 @@ export function createResolutionTimeChart(items = [], globalAvgHours = null) {
     class: 'chart-svg',
     viewBox: `0 0 ${width} ${height}`,
     role: 'img',
-    'aria-label': 'Tiempo promedio de resolución en horas por categoría (solo incidentes resueltos)',
+    'aria-label': 'Tiempo promedio de atención en horas por categoría',
   });
-  svg.appendChild(svgEl('title', {}, 'Tiempo Promedio de Resolución por Categoría'));
+  svg.appendChild(svgEl('title', {}, 'Tiempo Promedio de Resolución'));
 
   const hasResolved = safe.some((c) => c.incidentesResueltos > 0);
   if (!hasResolved) {
@@ -683,10 +685,10 @@ export function createResolutionTimeChart(items = [], globalAvgHours = null) {
       svgEl(
         'text',
         { x: width / 2, y: height / 2, 'text-anchor': 'middle', fill: PALETTE.MIST, 'font-size': '13' },
-        'Sin incidentes resueltos en este rango para calcular tiempos promedio.',
+        'Aún no hay casos finalizados en este filtro para promediar tiempos.',
       ),
     );
-    tooltip.textContent = 'Ningún incidente con fecha de resolución en el filtro activo.';
+    tooltip.textContent = 'Sin casos finalizados en el periodo actual.';
   } else {
     const maxH = niceCeiling(
       Math.max(...safe.map((c) => c.horasPromedio), safeNonNeg(globalAvgHours)),
@@ -694,8 +696,8 @@ export function createResolutionTimeChart(items = [], globalAvgHours = null) {
     );
 
     const defs = svgEl('defs');
-    const colGrad = svgEl('linearGradient', { id: 'irisColGrad', x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
-    colGrad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': PALETTE.ICE }));
+    const colGrad = svgEl('linearGradient', { id: 'irisCapsuleCol', x1: '0%', y1: '0%', x2: '0%', y2: '100%' });
+    colGrad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': '#7bc7dd' }));
     colGrad.appendChild(svgEl('stop', { offset: '100%', 'stop-color': PALETTE.STEEL }));
     defs.appendChild(colGrad);
     svg.appendChild(defs);
@@ -711,7 +713,7 @@ export function createResolutionTimeChart(items = [], globalAvgHours = null) {
           x2: padLeft + plotW,
           y2: y,
           stroke: PALETTE.STEEL,
-          'stroke-opacity': i === 0 ? '0.75' : '0.28',
+          'stroke-opacity': i === 0 ? '0.6' : '0.24',
           'stroke-dasharray': i === 0 ? 'none' : '4 4',
         }),
       );
@@ -724,7 +726,6 @@ export function createResolutionTimeChart(items = [], globalAvgHours = null) {
             'text-anchor': 'end',
             fill: PALETTE.MIST,
             'font-size': '10.5',
-            'font-family': 'monospace',
           },
           `${Math.round(maxH * ratio)}h`,
         ),
@@ -732,21 +733,35 @@ export function createResolutionTimeChart(items = [], globalAvgHours = null) {
     }
 
     const slotW = plotW / Math.max(1, safe.length);
-    const barW = Math.min(54, Math.max(22, slotW * 0.52));
+    const barW = Math.min(36, Math.max(20, slotW * 0.42));
 
     safe.forEach((item, idx) => {
       const xCenter = padLeft + idx * slotW + slotW / 2;
       const barH = Number(((item.horasPromedio / maxH) * plotH).toFixed(2));
       const yTop = Number((baselineY - barH).toFixed(2));
 
+      // Pista vertical de fondo
+      svg.appendChild(
+        svgEl('rect', {
+          x: Number((xCenter - barW / 2).toFixed(2)),
+          y: padTop,
+          width: Number(barW.toFixed(2)),
+          height: plotH,
+          rx: 9,
+          fill: PALETTE.ABYSS,
+          opacity: '0.52',
+        }),
+      );
+
+      // Cápsula activa
       svg.appendChild(
         svgEl('rect', {
           x: Number((xCenter - barW / 2).toFixed(2)),
           y: yTop,
           width: Number(barW.toFixed(2)),
           height: Math.max(0, barH),
-          rx: 5,
-          fill: 'url(#irisColGrad)',
+          rx: 9,
+          fill: 'url(#irisCapsuleCol)',
         }),
       );
 
@@ -759,7 +774,7 @@ export function createResolutionTimeChart(items = [], globalAvgHours = null) {
             'text-anchor': 'middle',
             fill: PALETTE.ICE,
             'font-size': '11',
-            'font-family': 'monospace',
+            'font-weight': '600',
           },
           `${item.horasPromedio.toFixed(1)}h`,
         ),
@@ -788,10 +803,10 @@ export function createResolutionTimeChart(items = [], globalAvgHours = null) {
         tabindex: '0',
         role: 'button',
         style: 'cursor:pointer;',
-        'aria-label': `${item.categoria}: ${item.horasPromedio.toFixed(1)} horas promedio en ${item.incidentesResueltos} resueltos`,
+        'aria-label': `${item.categoria}: ${item.horasPromedio.toFixed(1)} horas en promedio (${item.incidentesResueltos} resueltos)`,
       });
       const activate = () => {
-        tooltip.textContent = `${item.categoria} · Tiempo medio: ${item.horasPromedio.toFixed(1)} h (${item.incidentesResueltos} incidentes resueltos)`;
+        tooltip.textContent = `${item.categoria} · Promedio: ${item.horasPromedio.toFixed(1)} horas (${item.incidentesResueltos} casos solucionados)`;
       };
       hit.addEventListener('mouseenter', activate);
       hit.addEventListener('focus', activate);
@@ -809,22 +824,22 @@ export function createResolutionTimeChart(items = [], globalAvgHours = null) {
           y2: avgY,
           stroke: '#eab364',
           'stroke-width': '1.6',
-          'stroke-dasharray': '6 4',
+          'stroke-dasharray': '5 4',
         }),
       );
     }
 
     tooltip.textContent =
       Number.isFinite(globalAvgHours) && globalAvgHours > 0
-        ? `Promedio global de resolución: ${globalAvgHours.toFixed(1)} h (línea punteada).`
-        : 'Pasa el cursor o navega con Tab sobre cada columna para inspeccionar detalles.';
+        ? `Promedio general de solución: ${globalAvgHours.toFixed(1)} horas (línea ámbar punteada).`
+        : 'Explora cada columna para ver el tiempo medio por área.';
   }
 
   return el('article', { className: 'hud-panel chart-card' }, [
     el('div', { className: 'section-header', style: { marginBottom: '0.2rem' } }, [
       el('div', {}, [
-        el('h3', { className: 'section-header__title' }, 'Tiempo Promedio de Resolución por Categoría'),
-        el('p', { className: 'section-header__desc' }, 'Calculado en horas exclusivamente sobre incidentes con fecha de resolución'),
+        el('h3', { className: 'section-header__title' }, 'Tiempo Promedio de Solución'),
+        el('p', { className: 'section-header__desc' }, 'Duración media en horas hasta resolver cada solicitud'),
       ]),
     ]),
     el('div', { className: 'chart-svg-wrap' }, [svg]),

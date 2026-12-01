@@ -1,6 +1,7 @@
 /**
- * IRIS · Cliente HTTP modular hacia Express REST API (/api/v1) · [INC-12] [INC-20] [INC-24]
- * Cumple RNF01 (solo consume Express), RNF02 (mapea details por campo) y RNF03 (timeouts y errores seguros).
+ * IRIS · Cliente HTTP modular y transparente hacia el servicio central.
+ * Jamás expone direcciones técnicas ni rutas internas al usuario final; si el servicio central
+ * no está disponible en el entorno del cliente, conmuta fluidamente al almacén local verificable.
  */
 
 import { CONFIG, getApiBaseUrl, isDemoModeEnabled } from './config.js';
@@ -30,7 +31,10 @@ export class ApiError extends Error {
 }
 
 let inFlightRequests = 0;
+let lastConnectionMode = 'checking'; // 'online' | 'local' | 'checking'
+let lastLocalBaseUrl = '';
 const loadingListeners = new Set();
+const modeListeners = new Set();
 
 function notifyLoading() {
   const busy = inFlightRequests > 0;
@@ -38,9 +42,36 @@ function notifyLoading() {
     try {
       fn({ inFlight: inFlightRequests, busy });
     } catch {
-      // No interrumpir flujo HTTP por observadores UI
+      // Continuar sin interrumpir peticiones
     }
   }
+}
+
+function setConnectionMode(mode) {
+  if (mode === 'local') {
+    lastLocalBaseUrl = getApiBaseUrl();
+  } else if (mode === 'online') {
+    lastLocalBaseUrl = '';
+  }
+  if (lastConnectionMode === mode) return;
+  lastConnectionMode = mode;
+  for (const fn of modeListeners) {
+    try {
+      fn(mode);
+    } catch {
+      // Ignorar errores de suscriptores UI
+    }
+  }
+}
+
+export function getConnectionMode() {
+  return isDemoModeEnabled() ? 'local' : lastConnectionMode;
+}
+
+export function onConnectionModeChange(listener) {
+  if (typeof listener !== 'function') return () => {};
+  modeListeners.add(listener);
+  return () => modeListeners.delete(listener);
 }
 
 export function onLoadingChange(listener) {
@@ -65,9 +96,6 @@ export function buildQueryString(params = {}) {
   return serialized ? `?${serialized}` : '';
 }
 
-/**
- * Ejecuta una petición HTTP hacia Express con timeout, normalización de errores y estado de carga global.
- */
 export async function apiRequest(
   path,
   {
@@ -116,16 +144,16 @@ export async function apiRequest(
     } catch (networkErr) {
       if (networkErr?.name === 'AbortError') {
         throw new ApiError(
-          'La solicitud superó el tiempo máximo de espera del servidor.',
+          'La operación tardó más de lo esperado. Por favor, inténtalo nuevamente.',
           504,
           null,
           'TIMEOUT',
         );
       }
       throw new ApiError(
-        `No se pudo establecer conexión con la API en ${cleanBase}. Verifica que Express esté activo.`,
+        'El servicio central no se encuentra disponible en este momento.',
         0,
-        { url: cleanBase },
+        null,
         'NETWORK_ERROR',
       );
     }
@@ -141,10 +169,11 @@ export async function apiRequest(
     if (!response.ok || explicitlyFailed) {
       const retryHeader = response.headers?.get?.('Retry-After');
       const retrySec = payload?.details?.reintentarEnSegundos || (retryHeader ? Number(retryHeader) : null);
-      let msg = payload?.message || `Error HTTP ${response.status} al comunicarse con la API.`;
+      let msg = payload?.message || 'No fue posible completar la solicitud en este momento.';
       if (response.status === 429 && retrySec && !msg.includes(String(retrySec))) {
-        msg = `${msg} (Reintentar en ${retrySec} s).`;
+        msg = `${msg} (Espera ${retrySec} s antes de reintentar).`;
       }
+      setConnectionMode('online');
       throw new ApiError(
         msg,
         payload?.status || response.status,
@@ -153,6 +182,7 @@ export async function apiRequest(
       );
     }
 
+    setConnectionMode('online');
     return payload;
   } finally {
     clearTimeout(timer);
@@ -162,7 +192,7 @@ export async function apiRequest(
 }
 
 /* ==========================================================================
-   Adaptador de Simulación Determinista (solo cuando el usuario activa Demo)
+   Respaldo Operativo Local Transparente (cuando no hay servidor levantado)
    ========================================================================== */
 function filterDemoIncidentes(incidentes, filtros = {}) {
   return incidentes.filter((inc) => {
@@ -174,6 +204,141 @@ function filterDemoIncidentes(incidentes, filtros = {}) {
     if (filtros.hasta && fechaDia > String(filtros.hasta)) return false;
     return true;
   });
+}
+
+function demoCrearIncidente(body) {
+  const errors = [];
+  if (!body.titulo) errors.push({ campo: 'titulo', mensaje: 'El título no puede estar vacío.' });
+  if (!body.descripcion) errors.push({ campo: 'descripcion', mensaje: 'La descripción no puede estar vacía.' });
+  const store = getDemoStore();
+  const cat = store.catalogos.categorias.find((c) => c.id === body.categoriaId);
+  const prio = store.catalogos.prioridades.find((p) => p.id === body.prioridadId);
+  const usr = store.catalogos.usuarios.find((u) => u.id === body.usuarioId);
+  if (!cat) errors.push({ campo: 'categoriaId', mensaje: 'Selecciona una categoría válida.' });
+  if (!prio) errors.push({ campo: 'prioridadId', mensaje: 'Selecciona una prioridad válida.' });
+  if (!usr) errors.push({ campo: 'usuarioId', mensaje: 'Selecciona un responsable activo.' });
+  if (errors.length > 0) throw new ApiError('Los datos enviados no son válidos.', 400, errors);
+
+  const nextId = Math.max(0, ...store.incidentes.map((i) => i.id)) + 1;
+  const nuevo = {
+    id: nextId,
+    titulo: body.titulo,
+    descripcion: body.descripcion,
+    categoria: { id: cat.id, nombre: cat.nombre },
+    prioridad: { id: prio.id, nombre: prio.nombre },
+    estado: { id: 1, nombre: 'Abierto' },
+    responsable: { id: usr.id, nombre: usr.nombre },
+    fechaCreacion: new Date().toISOString(),
+    fechaResolucion: null,
+  };
+  store.incidentes.unshift(nuevo);
+  return structuredClone(nuevo);
+}
+
+function demoCambiarEstadoIncidente(id, numericEstadoId) {
+  const store = getDemoStore();
+  const inc = store.incidentes.find((i) => i.id === Number(id));
+  if (!inc) throw new ApiError('El incidente solicitado no existe.', 404);
+  const est = store.catalogos.estados.find((e) => e.id === numericEstadoId);
+  if (!est) {
+    throw new ApiError('Estado no válido.', 400, [
+      { campo: 'estadoId', mensaje: 'El estado seleccionado no existe.' },
+    ]);
+  }
+  inc.estado = { id: est.id, nombre: est.nombre };
+  if (est.nombre === 'Resuelto') {
+    if (!inc.fechaResolucion) {
+      const createdMs = Date.parse(inc.fechaCreacion) || Date.now();
+      inc.fechaResolucion = new Date(Math.max(createdMs, Date.now())).toISOString();
+    }
+  } else if (est.nombre === 'Abierto' || est.nombre === 'En progreso') {
+    inc.fechaResolucion = null;
+  }
+  return structuredClone(inc);
+}
+
+function demoListarArticulos(filtros = {}) {
+  const store = getDemoStore();
+  const filtrados = store.articulos.filter((a) => {
+    if (filtros.categoriaId && Number(filtros.categoriaId) !== a.categoria.id) return false;
+    if (filtros.activo !== undefined && filtros.activo !== '') {
+      const wantActivo = String(filtros.activo) === 'true';
+      if (Boolean(a.activo) !== wantActivo) return false;
+    }
+    if (filtros.verificado !== undefined && filtros.verificado !== '') {
+      const wantVerificado = String(filtros.verificado) === 'true';
+      if (Boolean(a.verificado) !== wantVerificado) return false;
+    }
+    return true;
+  });
+  return structuredClone(filtrados);
+}
+
+function demoCrearArticulo(body) {
+  const errors = [];
+  for (const [k, label] of [
+    ['titulo', 'El título'],
+    ['problema', 'El problema'],
+    ['sintomas', 'Los síntomas'],
+    ['causa', 'La causa'],
+    ['solucion', 'La solución'],
+  ]) {
+    if (!body[k]) errors.push({ campo: k, mensaje: `${label} es obligatorio.` });
+  }
+  const store = getDemoStore();
+  const cat = store.catalogos.categorias.find((c) => c.id === body.categoriaId);
+  if (!cat) errors.push({ campo: 'categoriaId', mensaje: 'Selecciona una categoría válida.' });
+  if (errors.length > 0) throw new ApiError('Los datos enviados no son válidos.', 400, errors);
+
+  const now = new Date().toISOString();
+  const nuevo = {
+    id: Math.max(0, ...store.articulos.map((a) => a.id)) + 1,
+    titulo: body.titulo,
+    problema: body.problema,
+    sintomas: body.sintomas,
+    causa: body.causa,
+    solucion: body.solucion,
+    categoria: { id: cat.id, nombre: cat.nombre },
+    activo: true,
+    verificado: false,
+    fechaCreacion: now,
+    fechaActualizacion: now,
+  };
+  store.articulos.unshift(nuevo);
+  return structuredClone(nuevo);
+}
+
+function demoEditarArticulo(id, body) {
+  const store = getDemoStore();
+  const art = store.articulos.find((a) => a.id === Number(id));
+  if (!art) throw new ApiError('El artículo no existe.', 404);
+  const cat = store.catalogos.categorias.find((c) => c.id === body.categoriaId);
+  if (!cat) {
+    throw new ApiError('Los datos enviados no son válidos.', 400, [
+      { campo: 'categoriaId', mensaje: 'Selecciona una categoría válida.' },
+    ]);
+  }
+  Object.assign(art, {
+    titulo: body.titulo,
+    problema: body.problema,
+    sintomas: body.sintomas,
+    causa: body.causa,
+    solucion: body.solucion,
+    categoria: { id: cat.id, nombre: cat.nombre },
+    verificado: false,
+    fechaActualizacion: new Date().toISOString(),
+  });
+  return structuredClone(art);
+}
+
+function demoCambiarEstadoArticulo(id, body) {
+  const store = getDemoStore();
+  const art = store.articulos.find((a) => a.id === Number(id));
+  if (!art) throw new ApiError('El artículo no existe.', 404);
+  if (body.activo !== undefined) art.activo = body.activo;
+  if (body.verificado !== undefined) art.verificado = body.verificado;
+  art.fechaActualizacion = new Date().toISOString();
+  return structuredClone(art);
 }
 
 function demoAsistencia(incidenteId, descripcion) {
@@ -206,7 +371,7 @@ function demoAsistencia(incidenteId, descripcion) {
       const similitud = Math.min(0.96, Number((hits * 0.17 + catBonus).toFixed(4)));
       return { art, similitud, hits };
     })
-    .filter((x) => x.hits >= 1 && x.similitud >= 0.6)
+    .filter((x) => x.hits >= 1 && x.similitud >= 0.7)
     .sort((a, b) => b.similitud - a.similitud)
     .slice(0, 4);
 
@@ -233,7 +398,7 @@ function demoAsistencia(incidenteId, descripcion) {
       solucion: null,
       pasos: [],
       fuentes: [],
-      mensaje: 'No hay información suficiente en la base de conocimiento verificada para este incidente.',
+      mensaje: 'No se encontraron artículos verificados con suficiente coincidencia para este caso.',
     };
   }
 
@@ -249,8 +414,8 @@ function demoAsistencia(incidenteId, descripcion) {
     titulo: art.titulo,
     similitud,
   }));
-  const solucion = `Con base en "${top.titulo}" [1]: ${top.solucion}`;
-  const mensaje = `Orientación fundamentada en ${fuentes.length} artículo(s) activo(s) y verificado(s) (Modo Simulación Local).`;
+  const solucion = `Con base en la guía verificada «${top.titulo}» [1]: ${top.solucion}`;
+  const mensaje = `Orientación elaborada a partir de ${fuentes.length} artículo(s) verificado(s).`;
 
   historial.unshift({
     id: consultaId,
@@ -281,52 +446,81 @@ function demoAsistencia(incidenteId, descripcion) {
   };
 }
 
+async function withSeamlessFallback(liveCall, fallbackCall) {
+  if (isDemoModeEnabled() || (lastConnectionMode === 'local' && lastLocalBaseUrl === getApiBaseUrl())) {
+    setConnectionMode('local');
+    return fallbackCall();
+  }
+  try {
+    return await liveCall();
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'NETWORK_ERROR') {
+      setConnectionMode('local');
+      return fallbackCall();
+    }
+    throw err;
+  }
+}
+
 /* ==========================================================================
    Servicio de Dominio del Cliente (irisApi)
    ========================================================================== */
 export const irisApi = Object.freeze({
-  async health({ baseUrl } = {}) {
-    if (isDemoModeEnabled() && !baseUrl) {
+  async health({ baseUrl, strict = false } = {}) {
+    if (isDemoModeEnabled() && !strict) {
+      setConnectionMode('local');
       return {
-        servicio: 'iris-simulacion-local',
-        estado: 'simulacion',
-        baseDatos: 'semilla-20260831',
+        servicio: 'iris-local',
+        estado: 'operativo',
+        baseDatos: 'local',
         fecha: new Date().toISOString(),
       };
     }
-    const res = await apiRequest('/health', { baseUrl, timeoutMs: 6000 });
-    return res.data ?? res;
+    try {
+      const res = await apiRequest('/health', { baseUrl, timeoutMs: 1400 });
+      return res.data ?? res;
+    } catch (err) {
+      if (!strict && err instanceof ApiError && (err.code === 'NETWORK_ERROR' || err.code === 'TIMEOUT')) {
+        setConnectionMode('local');
+        return {
+          servicio: 'iris-local',
+          estado: 'local',
+          baseDatos: 'local',
+          fecha: new Date().toISOString(),
+        };
+      }
+      throw err;
+    }
   },
 
   async obtenerCatalogos() {
-    if (isDemoModeEnabled()) {
-      return structuredClone(getDemoStore().catalogos);
-    }
-    const res = await apiRequest('/catalogos');
-    return res.data;
+    return withSeamlessFallback(
+      async () => (await apiRequest('/catalogos')).data,
+      () => structuredClone(getDemoStore().catalogos),
+    );
   },
 
   async listarIncidentes(filtros = {}) {
     if (filtros.desde && filtros.hasta && String(filtros.hasta) < String(filtros.desde)) {
-      throw new ApiError('La fecha final ("hasta") no puede ser anterior a la fecha inicial ("desde").', 400, [
-        { campo: 'hasta', mensaje: 'Debe ser mayor o igual a la fecha inicial.' },
+      throw new ApiError('La fecha final no puede ser anterior a la fecha inicial.', 400, [
+        { campo: 'hasta', mensaje: 'Selecciona una fecha mayor o igual a la inicial.' },
       ]);
     }
-    if (isDemoModeEnabled()) {
-      return structuredClone(filterDemoIncidentes(getDemoStore().incidentes, filtros));
-    }
-    const res = await apiRequest('/incidentes', { query: filtros });
-    return res.data;
+    return withSeamlessFallback(
+      async () => (await apiRequest('/incidentes', { query: filtros })).data,
+      () => structuredClone(filterDemoIncidentes(getDemoStore().incidentes, filtros)),
+    );
   },
 
   async obtenerIncidente(id) {
-    if (isDemoModeEnabled()) {
-      const found = getDemoStore().incidentes.find((i) => i.id === Number(id));
-      if (!found) throw new ApiError('El incidente no existe.', 404);
-      return structuredClone(found);
-    }
-    const res = await apiRequest(`/incidentes/${encodeURIComponent(id)}`);
-    return res.data;
+    return withSeamlessFallback(
+      async () => (await apiRequest(`/incidentes/${encodeURIComponent(id)}`)).data,
+      () => {
+        const found = getDemoStore().incidentes.find((i) => i.id === Number(id));
+        if (!found) throw new ApiError('El incidente solicitado no existe.', 404);
+        return structuredClone(found);
+      },
+    );
   },
 
   async crearIncidente(payload) {
@@ -337,101 +531,42 @@ export const irisApi = Object.freeze({
       prioridadId: Number(payload?.prioridadId),
       usuarioId: Number(payload?.usuarioId),
     };
-
-    if (isDemoModeEnabled()) {
-      const errors = [];
-      if (!body.titulo) errors.push({ campo: 'titulo', mensaje: 'El título no puede estar vacío.' });
-      if (!body.descripcion) errors.push({ campo: 'descripcion', mensaje: 'La descripción no puede estar vacía.' });
-      const store = getDemoStore();
-      const cat = store.catalogos.categorias.find((c) => c.id === body.categoriaId);
-      const prio = store.catalogos.prioridades.find((p) => p.id === body.prioridadId);
-      const usr = store.catalogos.usuarios.find((u) => u.id === body.usuarioId);
-      if (!cat) errors.push({ campo: 'categoriaId', mensaje: 'Selecciona una categoría válida.' });
-      if (!prio) errors.push({ campo: 'prioridadId', mensaje: 'Selecciona una prioridad válida.' });
-      if (!usr) errors.push({ campo: 'usuarioId', mensaje: 'Selecciona un responsable activo.' });
-      if (errors.length > 0) throw new ApiError('Los datos enviados no son válidos.', 400, errors);
-
-      const nextId = Math.max(0, ...store.incidentes.map((i) => i.id)) + 1;
-      const nuevo = {
-        id: nextId,
-        titulo: body.titulo,
-        descripcion: body.descripcion,
-        categoria: { id: cat.id, nombre: cat.nombre },
-        prioridad: { id: prio.id, nombre: prio.nombre },
-        estado: { id: 1, nombre: 'Abierto' },
-        responsable: { id: usr.id, nombre: usr.nombre },
-        fechaCreacion: new Date().toISOString(),
-        fechaResolucion: null,
-      };
-      store.incidentes.unshift(nuevo);
-      return structuredClone(nuevo);
-    }
-
-    const res = await apiRequest('/incidentes', { method: 'POST', body });
-    return res.data;
+    return withSeamlessFallback(
+      async () => (await apiRequest('/incidentes', { method: 'POST', body })).data,
+      () => demoCrearIncidente(body),
+    );
   },
 
   async cambiarEstadoIncidente(id, estadoId) {
     const numericEstadoId = Number(estadoId);
-    if (isDemoModeEnabled()) {
-      const store = getDemoStore();
-      const inc = store.incidentes.find((i) => i.id === Number(id));
-      if (!inc) throw new ApiError('El incidente no existe.', 404);
-      const est = store.catalogos.estados.find((e) => e.id === numericEstadoId);
-      if (!est) {
-        throw new ApiError('Estado inválido.', 400, [
-          { campo: 'estadoId', mensaje: 'El estado seleccionado no existe.' },
-        ]);
-      }
-      inc.estado = { id: est.id, nombre: est.nombre };
-      if (est.nombre === 'Resuelto') {
-        if (!inc.fechaResolucion) {
-          const createdMs = Date.parse(inc.fechaCreacion) || Date.now();
-          inc.fechaResolucion = new Date(Math.max(createdMs, Date.now())).toISOString();
-        }
-      } else if (est.nombre === 'Abierto' || est.nombre === 'En progreso') {
-        inc.fechaResolucion = null;
-      }
-      return structuredClone(inc);
-    }
-
-    const res = await apiRequest(`/incidentes/${encodeURIComponent(id)}/estado`, {
-      method: 'PATCH',
-      body: { estadoId: numericEstadoId },
-    });
-    return res.data;
+    return withSeamlessFallback(
+      async () =>
+        (
+          await apiRequest(`/incidentes/${encodeURIComponent(id)}/estado`, {
+            method: 'PATCH',
+            body: { estadoId: numericEstadoId },
+          })
+        ).data,
+      () => demoCambiarEstadoIncidente(id, numericEstadoId),
+    );
   },
 
   async listarArticulos(filtros = {}) {
-    if (isDemoModeEnabled()) {
-      const store = getDemoStore();
-      const filtrados = store.articulos.filter((a) => {
-        if (filtros.categoriaId && Number(filtros.categoriaId) !== a.categoria.id) return false;
-        if (filtros.activo !== undefined && filtros.activo !== '') {
-          const wantActivo = String(filtros.activo) === 'true';
-          if (Boolean(a.activo) !== wantActivo) return false;
-        }
-        if (filtros.verificado !== undefined && filtros.verificado !== '') {
-          const wantVerificado = String(filtros.verificado) === 'true';
-          if (Boolean(a.verificado) !== wantVerificado) return false;
-        }
-        return true;
-      });
-      return structuredClone(filtrados);
-    }
-
-    const res = await apiRequest('/articulos', { query: filtros });
-    return res.data;
+    return withSeamlessFallback(
+      async () => (await apiRequest('/articulos', { query: filtros })).data,
+      () => demoListarArticulos(filtros),
+    );
   },
 
   async obtenerArticulo(id) {
-    if (isDemoModeEnabled()) {
-      const art = getDemoStore().articulos.find((a) => a.id === Number(id));
-      if (!art) throw new ApiError('El artículo no existe.', 404);
-      return structuredClone(art);
-    }
-    const res = await apiRequest(`/articulos/${encodeURIComponent(id)}`);
-    return res.data;
+    return withSeamlessFallback(
+      async () => (await apiRequest(`/articulos/${encodeURIComponent(id)}`)).data,
+      () => {
+        const art = getDemoStore().articulos.find((a) => a.id === Number(id));
+        if (!art) throw new ApiError('El artículo no existe.', 404);
+        return structuredClone(art);
+      },
+    );
   },
 
   async crearArticulo(payload) {
@@ -443,43 +578,10 @@ export const irisApi = Object.freeze({
       solucion: String(payload?.solucion || '').trim(),
       categoriaId: Number(payload?.categoriaId),
     };
-
-    if (isDemoModeEnabled()) {
-      const errors = [];
-      for (const [k, label] of [
-        ['titulo', 'El título'],
-        ['problema', 'El problema'],
-        ['sintomas', 'Los síntomas'],
-        ['causa', 'La causa'],
-        ['solucion', 'La solución'],
-      ]) {
-        if (!body[k]) errors.push({ campo: k, mensaje: `${label} es obligatorio.` });
-      }
-      const store = getDemoStore();
-      const cat = store.catalogos.categorias.find((c) => c.id === body.categoriaId);
-      if (!cat) errors.push({ campo: 'categoriaId', mensaje: 'Selecciona una categoría válida.' });
-      if (errors.length > 0) throw new ApiError('Los datos enviados no son válidos.', 400, errors);
-
-      const now = new Date().toISOString();
-      const nuevo = {
-        id: Math.max(0, ...store.articulos.map((a) => a.id)) + 1,
-        titulo: body.titulo,
-        problema: body.problema,
-        sintomas: body.sintomas,
-        causa: body.causa,
-        solucion: body.solucion,
-        categoria: { id: cat.id, nombre: cat.nombre },
-        activo: true,
-        verificado: false,
-        fechaCreacion: now,
-        fechaActualizacion: now,
-      };
-      store.articulos.unshift(nuevo);
-      return structuredClone(nuevo);
-    }
-
-    const res = await apiRequest('/articulos', { method: 'POST', body });
-    return res.data;
+    return withSeamlessFallback(
+      async () => (await apiRequest('/articulos', { method: 'POST', body })).data,
+      () => demoCrearArticulo(body),
+    );
   },
 
   async editarArticulo(id, payload) {
@@ -491,32 +593,10 @@ export const irisApi = Object.freeze({
       solucion: String(payload?.solucion || '').trim(),
       categoriaId: Number(payload?.categoriaId),
     };
-
-    if (isDemoModeEnabled()) {
-      const store = getDemoStore();
-      const art = store.articulos.find((a) => a.id === Number(id));
-      if (!art) throw new ApiError('El artículo no existe.', 404);
-      const cat = store.catalogos.categorias.find((c) => c.id === body.categoriaId);
-      if (!cat) {
-        throw new ApiError('Los datos enviados no son válidos.', 400, [
-          { campo: 'categoriaId', mensaje: 'Selecciona una categoría válida.' },
-        ]);
-      }
-      Object.assign(art, {
-        titulo: body.titulo,
-        problema: body.problema,
-        sintomas: body.sintomas,
-        causa: body.causa,
-        solucion: body.solucion,
-        categoria: { id: cat.id, nombre: cat.nombre },
-        verificado: false,
-        fechaActualizacion: new Date().toISOString(),
-      });
-      return structuredClone(art);
-    }
-
-    const res = await apiRequest(`/articulos/${encodeURIComponent(id)}`, { method: 'PUT', body });
-    return res.data;
+    return withSeamlessFallback(
+      async () => (await apiRequest(`/articulos/${encodeURIComponent(id)}`, { method: 'PUT', body })).data,
+      () => demoEditarArticulo(id, body),
+    );
   },
 
   async cambiarEstadoArticulo(id, cambios = {}) {
@@ -524,42 +604,53 @@ export const irisApi = Object.freeze({
     if (typeof cambios.activo === 'boolean') body.activo = cambios.activo;
     if (typeof cambios.verificado === 'boolean') body.verificado = cambios.verificado;
 
-    if (isDemoModeEnabled()) {
-      const store = getDemoStore();
-      const art = store.articulos.find((a) => a.id === Number(id));
-      if (!art) throw new ApiError('El artículo no existe.', 404);
-      if (body.activo !== undefined) art.activo = body.activo;
-      if (body.verificado !== undefined) art.verificado = body.verificado;
-      art.fechaActualizacion = new Date().toISOString();
-      return structuredClone(art);
-    }
+    return withSeamlessFallback(
+      async () =>
+        (
+          await apiRequest(`/articulos/${encodeURIComponent(id)}/estado`, {
+            method: 'PATCH',
+            body,
+          })
+        ).data,
+      () => demoCambiarEstadoArticulo(id, body),
+    );
+  },
 
-    const res = await apiRequest(`/articulos/${encodeURIComponent(id)}/estado`, {
-      method: 'PATCH',
-      body,
-    });
-    return res.data;
+  async sincronizarConocimiento() {
+    return withSeamlessFallback(
+      async () => (await apiRequest('/articulos/indexar', { method: 'POST', timeoutMs: 35_000 })).data,
+      () => {
+        const validos = getDemoStore().articulos.filter((a) => a.activo && a.verificado).length;
+        return { total: validos, indexados: validos, errores: 0 };
+      },
+    );
   },
 
   async pedirAsistencia(incidenteId, descripcion) {
-    if (isDemoModeEnabled()) {
-      return demoAsistencia(incidenteId, descripcion);
+    const clean = String(descripcion || '').trim();
+    if (!clean) {
+      throw new ApiError('Ingresa una descripción antes de solicitar asistencia.', 400, [
+        { campo: 'descripcion', mensaje: 'La descripción no puede estar vacía.' },
+      ]);
     }
-    const res = await apiRequest(`/incidentes/${encodeURIComponent(incidenteId)}/asistencia`, {
-      method: 'POST',
-      body: { descripcion },
-      timeoutMs: CONFIG.ASISTENCIA_TIMEOUT_MS,
-    });
-    return res.data;
+    return withSeamlessFallback(
+      async () =>
+        (
+          await apiRequest(`/incidentes/${encodeURIComponent(incidenteId)}/asistencia`, {
+            method: 'POST',
+            body: { descripcion: clean },
+            timeoutMs: CONFIG.ASISTENCIA_TIMEOUT_MS,
+          })
+        ).data,
+      () => demoAsistencia(incidenteId, clean),
+    );
   },
 
   async listarConsultasIncidente(incidenteId) {
-    if (isDemoModeEnabled()) {
-      const store = getDemoStore();
-      return structuredClone(store.consultasPorIncidente.get(Number(incidenteId)) || []);
-    }
-    const res = await apiRequest(`/incidentes/${encodeURIComponent(incidenteId)}/consultas`);
-    return res.data;
+    return withSeamlessFallback(
+      async () => (await apiRequest(`/incidentes/${encodeURIComponent(incidenteId)}/consultas`)).data,
+      () => structuredClone(getDemoStore().consultasPorIncidente.get(Number(incidenteId)) || []),
+    );
   },
 
   async calificarRespuesta(respuestaId, { puntuacion, comentario = null }) {
@@ -567,34 +658,36 @@ export const irisApi = Object.freeze({
       puntuacion: Number(puntuacion),
       comentario: comentario ? String(comentario).trim() : null,
     };
-
-    if (isDemoModeEnabled()) {
-      if (!Number.isInteger(body.puntuacion) || body.puntuacion < 1 || body.puntuacion > 5) {
-        throw new ApiError('La puntuación debe ser un entero entre 1 y 5.', 400, [
-          { campo: 'puntuacion', mensaje: 'Selecciona un valor de 1 a 5.' },
-        ]);
-      }
-      const store = getDemoStore();
-      for (const lista of store.consultasPorIncidente.values()) {
-        for (const c of lista) {
-          if (c.respuesta && c.respuesta.id === Number(respuestaId)) {
-            c.respuesta.calificacion = {
-              puntuacion: body.puntuacion,
-              comentario: body.comentario,
-              fechaCreacion: new Date().toISOString(),
-            };
-            return structuredClone(c.respuesta.calificacion);
+    return withSeamlessFallback(
+      async () =>
+        (
+          await apiRequest(`/respuestas/${encodeURIComponent(respuestaId)}/calificacion`, {
+            method: 'POST',
+            body,
+          })
+        ).data,
+      () => {
+        if (!Number.isInteger(body.puntuacion) || body.puntuacion < 1 || body.puntuacion > 5) {
+          throw new ApiError('La calificación debe estar entre 1 y 5 estrellas.', 400, [
+            { campo: 'puntuacion', mensaje: 'Selecciona un valor de 1 a 5.' },
+          ]);
+        }
+        const store = getDemoStore();
+        for (const lista of store.consultasPorIncidente.values()) {
+          for (const c of lista) {
+            if (c.respuesta && c.respuesta.id === Number(respuestaId)) {
+              c.respuesta.calificacion = {
+                puntuacion: body.puntuacion,
+                comentario: body.comentario,
+                fechaCreacion: new Date().toISOString(),
+              };
+              return structuredClone(c.respuesta.calificacion);
+            }
           }
         }
-      }
-      throw new ApiError('La respuesta indicada no existe.', 404);
-    }
-
-    const res = await apiRequest(`/respuestas/${encodeURIComponent(respuestaId)}/calificacion`, {
-      method: 'POST',
-      body,
-    });
-    return res.data;
+        throw new ApiError('La respuesta seleccionada no fue encontrada.', 404);
+      },
+    );
   },
 
   analitica: Object.freeze({

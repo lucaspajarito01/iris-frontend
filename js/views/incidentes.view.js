@@ -1,8 +1,8 @@
 /**
- * IRIS · Vista de Gestión de Incidentes conectada a Express API (INC-20 · RF01 · HU01 · HU02)
+ * IRIS · Gestión de Incidentes Tecnológicos (Interfaz Ejecutiva Orientada al Cliente)
  */
 
-import { ROUTES, isDemoModeEnabled } from '../config.js';
+import { ROUTES } from '../config.js';
 import { irisApi, ApiError } from '../api.js';
 import {
   el,
@@ -12,6 +12,7 @@ import {
   createSkeletonBlock,
   createStatusBadge,
   createPriorityBadge,
+  createIcon,
   formatDateTime,
   formatHours,
   computeResolutionHours,
@@ -30,9 +31,6 @@ export async function renderIncidentesView(
     query = {},
     navigateTo,
     refreshSidebarCounts,
-    openApiConfigModal,
-    enableDemoAndReload,
-    disableDemoAndReload,
   },
 ) {
   const filters = {
@@ -41,43 +39,63 @@ export async function renderIncidentesView(
     estadoId: query.estadoId || '',
     desde: query.desde || '',
     hasta: query.hasta || '',
-    busqueda: '',
+    busqueda: query.q || '',
   };
 
   let rawIncidentes = [];
 
-  /* ---- Indicadores rápidos del módulo ---- */
+  /* ---- 4 Tarjetas KPI Ejecutivas del Módulo ---- */
   const kpiTotalVal = el('div', { className: 'kpi-card__value' }, '0');
   const kpiOpenVal = el('div', { className: 'kpi-card__value' }, '0');
   const kpiProgVal = el('div', { className: 'kpi-card__value' }, '0');
   const kpiResVal = el('div', { className: 'kpi-card__value' }, '0');
 
-  const kpiRow = el('section', { className: 'kpi-grid', 'aria-label': 'Resumen de incidentes listados' }, [
+  const kpiRow = el('section', { className: 'kpi-grid', 'aria-label': 'Resumen de solicitudes de soporte' }, [
     el('article', { className: 'kpi-card' }, [
-      el('span', { className: 'kpi-card__label' }, 'Incidentes Filtrados'),
+      el('div', { className: 'kpi-card__top' }, [
+        el('div', { className: 'kpi-card__title-wrap' }, [
+          el('span', { className: 'kpi-card__icon kpi-card__icon--blue' }, [createIcon('layers', 18)]),
+          el('span', { className: 'kpi-card__label' }, 'Solicitudes Listadas'),
+        ]),
+      ]),
       kpiTotalVal,
-      el('div', { className: 'kpi-card__meta' }, ['Registros activos en consulta']),
+      el('div', { className: 'kpi-card__meta' }, ['Total en la vista actual']),
     ]),
     el('article', { className: 'kpi-card' }, [
-      el('span', { className: 'kpi-card__label' }, 'Estado Abierto'),
+      el('div', { className: 'kpi-card__top' }, [
+        el('div', { className: 'kpi-card__title-wrap' }, [
+          el('span', { className: 'kpi-card__icon' }, [createIcon('alert', 18)]),
+          el('span', { className: 'kpi-card__label' }, 'Nuevos / Abiertos'),
+        ]),
+      ]),
       kpiOpenVal,
-      el('div', { className: 'kpi-card__meta' }, ['Pendientes de asignación/avance']),
+      el('div', { className: 'kpi-card__meta' }, ['Pendientes de atención inicial']),
     ]),
     el('article', { className: 'kpi-card' }, [
-      el('span', { className: 'kpi-card__label' }, 'En Progreso'),
+      el('div', { className: 'kpi-card__top' }, [
+        el('div', { className: 'kpi-card__title-wrap' }, [
+          el('span', { className: 'kpi-card__icon kpi-card__icon--amber' }, [createIcon('clock', 18)]),
+          el('span', { className: 'kpi-card__label' }, 'En Progreso'),
+        ]),
+      ]),
       kpiProgVal,
-      el('div', { className: 'kpi-card__meta' }, ['Atención técnica en curso']),
+      el('div', { className: 'kpi-card__meta' }, ['Diagnóstico técnico en curso']),
     ]),
     el('article', { className: 'kpi-card' }, [
-      el('span', { className: 'kpi-card__label' }, 'Resueltos / Cerrados'),
+      el('div', { className: 'kpi-card__top' }, [
+        el('div', { className: 'kpi-card__title-wrap' }, [
+          el('span', { className: 'kpi-card__icon kpi-card__icon--teal' }, [createIcon('check', 18)]),
+          el('span', { className: 'kpi-card__label' }, 'Solucionados'),
+        ]),
+      ]),
       kpiResVal,
-      el('div', { className: 'kpi-card__meta' }, ['Con trazabilidad de cierre']),
+      el('div', { className: 'kpi-card__meta' }, ['Casos resueltos o cerrados']),
     ]),
   ]);
 
-  /* ---- Controles de Filtro Reactivos ---- */
+  /* ---- Controles de Filtro ---- */
   const selectCategoria = el('select', { className: 'field-control', name: 'categoriaId' }, [
-    el('option', { value: '' }, 'Todas las categorías'),
+    el('option', { value: '' }, 'Todas las áreas'),
     ...(catalogos?.categorias || []).map((c) =>
       el('option', { value: String(c.id), selected: String(filters.categoriaId) === String(c.id) }, c.nombre),
     ),
@@ -114,7 +132,7 @@ export async function renderIncidentesView(
   const inputBusqueda = el('input', {
     type: 'search',
     className: 'field-control',
-    placeholder: 'Buscar por #ID, título, área o responsable...',
+    placeholder: 'Buscar por código, asunto o responsable...',
     value: filters.busqueda,
   });
 
@@ -144,14 +162,14 @@ export async function renderIncidentesView(
     let inc = incidenteResumen;
     try {
       inc = await irisApi.obtenerIncidente(incidenteResumen.id);
-    } catch (err) {
-      showToast(err.message || 'No se pudo cargar el detalle actualizado.', 'error');
+    } catch {
+      // Conservar datos de la fila actual si no hay cambios adicionales
     }
 
     const resHours = computeResolutionHours(inc.fechaCreacion, inc.fechaResolucion);
     const stateSelect = el(
       'select',
-      { className: 'field-control', 'aria-label': 'Cambiar estado del incidente' },
+      { className: 'field-control', 'aria-label': 'Seleccionar nuevo estado' },
       (catalogos?.estados || []).map((est) =>
         el('option', { value: String(est.id), selected: est.id === inc.estado?.id }, est.nombre),
       ),
@@ -165,64 +183,64 @@ export async function renderIncidentesView(
         onClick: async () => {
           const nextEstadoId = Number(stateSelect.value);
           if (nextEstadoId === inc.estado?.id) {
-            showToast('El incidente ya se encuentra en ese estado.', 'info');
+            showToast('El caso ya tiene asignado ese estado.', 'info');
             return;
           }
-          setBusy(saveStateBtn, true, 'Actualizando...');
+          setBusy(saveStateBtn, true, 'Guardando...');
           try {
             const updated = await irisApi.cambiarEstadoIncidente(inc.id, nextEstadoId);
-            showToast(`Incidente #${inc.id} actualizado a "${updated.estado.nombre}".`, 'success');
+            showToast(`Caso #${inc.id} actualizado a «${updated.estado.nombre}».`, 'success');
             closeModal();
             await refreshSidebarCounts?.();
             await loadIncidentes();
           } catch (err) {
-            showToast(err.message || 'Error al actualizar estado.', 'error');
+            showToast(err.message || 'No fue posible actualizar el estado.', 'error');
           } finally {
             setBusy(saveStateBtn, false);
           }
         },
       },
-      'Actualizar Estado',
+      'Guardar estado',
     );
 
-    const body = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '0.9rem' } }, [
+    const body = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '0.95rem' } }, [
       el('div', { style: { display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' } }, [
         createStatusBadge(inc.estado?.nombre),
         createPriorityBadge(inc.prioridad?.nombre),
-        el('span', { className: 'hud-badge' }, inc.categoria?.nombre || 'Sin categoría'),
+        el('span', { className: 'hud-badge' }, inc.categoria?.nombre || 'General'),
       ]),
       el('div', { className: 'detail-block' }, [
-        el('h4', {}, 'Descripción reportada'),
-        el('p', { textContent: inc.descripcion }),
+        el('h4', {}, 'Descripción detallada del caso'),
+        el('p', { className: 'text-justify', textContent: inc.descripcion }),
       ]),
       el('div', { className: 'detail-grid' }, [
         el('div', {}, [
-          el('span', { className: 'detail-item__label' }, 'Responsable asignado'),
+          el('span', { className: 'detail-item__label' }, 'Especialista asignado'),
           el('span', { className: 'detail-item__val', textContent: inc.responsable?.nombre || '—' }),
         ]),
         el('div', {}, [
-          el('span', { className: 'detail-item__label' }, 'Fecha de creación'),
+          el('span', { className: 'detail-item__label' }, 'Fecha de registro'),
           el('span', { className: 'detail-item__val', textContent: formatDateTime(inc.fechaCreacion) }),
         ]),
         el('div', {}, [
-          el('span', { className: 'detail-item__label' }, 'Fecha de resolución'),
+          el('span', { className: 'detail-item__label' }, 'Fecha de solución'),
           el('span', { className: 'detail-item__val', textContent: formatDateTime(inc.fechaResolucion) }),
         ]),
         el('div', {}, [
-          el('span', { className: 'detail-item__label' }, 'Tiempo de resolución'),
-          el('span', { className: 'detail-item__val', textContent: resHours !== null ? formatHours(resHours) : 'En atención' }),
+          el('span', { className: 'detail-item__label' }, 'Tiempo empleado'),
+          el('span', { className: 'detail-item__val', textContent: resHours !== null ? formatHours(resHours) : 'En seguimiento' }),
         ]),
       ]),
       el('div', { className: 'detail-block' }, [
-        el('h4', {}, 'Transición de Estado (HU02)'),
+        el('h4', {}, 'Seguimiento de estado'),
         el('div', { style: { display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginTop: '0.45rem' } }, [
           el('div', { style: { flex: '1', minWidth: '180px' } }, [stateSelect]),
           saveStateBtn,
         ]),
         el(
-          'span',
-          { className: 'field-hint', style: { display: 'block', marginTop: '0.4rem' } },
-          'Al pasar a "Resuelto", el backend registra fechaResolucion >= fechaCreacion para el cálculo SQL de tiempos promedio.',
+          'p',
+          { className: 'field-hint text-justify', style: { marginTop: '0.5rem' } },
+          'Al marcar el incidente como «Resuelto», el sistema registra automáticamente la fecha y hora de finalización para actualizar los indicadores de desempeño.',
         ),
       ]),
     ]);
@@ -238,14 +256,14 @@ export async function renderIncidentesView(
             navigateTo(ROUTES.ASISTENTE, { incidenteId: inc.id });
           },
         },
-        '✦ Solicitar Orientación RAG',
+        '✦ Consultar Asistente Inteligente',
       ),
       el('button', { type: 'button', className: 'btn btn--ghost', onClick: closeModal }, 'Cerrar'),
     ]);
 
     openModal({
-      title: `Incidente #${inc.id} · ${inc.titulo}`,
-      subtitle: 'Ficha técnica e historial operativo del reporte',
+      title: `Caso #${inc.id} · ${inc.titulo}`,
+      subtitle: 'Ficha completa de seguimiento y resolución',
       content: body,
       footer,
       size: 'lg',
@@ -262,14 +280,14 @@ export async function renderIncidentesView(
       name: 'descripcion',
       id: 'inc-descripcion',
       maxLength: 2000,
-      placeholder: 'Describe síntomas detallados, mensajes de error y área afectada...',
+      placeholder: 'Describe con claridad qué ocurre, qué equipo o servicio presenta la falla y a qué área afecta...',
       required: true,
       onInput: () => {
         charCounter.textContent = `${descTextarea.value.length} / 2000 caracteres`;
       },
     });
 
-    const submitBtn = el('button', { type: 'submit', className: 'btn btn--primary' }, 'Registrar Incidente');
+    const submitBtn = el('button', { type: 'submit', className: 'btn btn--primary' }, 'Registrar caso');
 
     const form = el(
       'form',
@@ -288,18 +306,18 @@ export async function renderIncidentesView(
           };
 
           const clientErrors = [];
-          if (!payload.titulo) clientErrors.push({ campo: 'titulo', mensaje: 'El título es obligatorio.' });
-          if (!payload.descripcion) clientErrors.push({ campo: 'descripcion', mensaje: 'La descripción no puede estar vacía.' });
-          if (!payload.categoriaId) clientErrors.push({ campo: 'categoriaId', mensaje: 'Selecciona una categoría.' });
-          if (!payload.prioridadId) clientErrors.push({ campo: 'prioridadId', mensaje: 'Selecciona una prioridad.' });
-          if (!payload.usuarioId) clientErrors.push({ campo: 'usuarioId', mensaje: 'Selecciona un usuario responsable.' });
+          if (!payload.titulo) clientErrors.push({ campo: 'titulo', mensaje: 'Ingresa un asunto descriptivo.' });
+          if (!payload.descripcion) clientErrors.push({ campo: 'descripcion', mensaje: 'Detalla la situación presentada.' });
+          if (!payload.categoriaId) clientErrors.push({ campo: 'categoriaId', mensaje: 'Selecciona un área tecnológica.' });
+          if (!payload.prioridadId) clientErrors.push({ campo: 'prioridadId', mensaje: 'Indica el nivel de prioridad.' });
+          if (!payload.usuarioId) clientErrors.push({ campo: 'usuarioId', mensaje: 'Asigna un especialista responsable.' });
 
           if (clientErrors.length > 0) {
             applyFormErrors(form, clientErrors);
             formAlert.appendChild(
               createAlert({
                 type: 'error',
-                title: 'Revisa los campos obligatorios',
+                title: 'Completa la información requerida',
                 details: clientErrors,
               }),
             );
@@ -310,7 +328,7 @@ export async function renderIncidentesView(
           try {
             const creado = await irisApi.crearIncidente(payload);
             closeModal();
-            showToast(`Incidente #${creado.id} registrado en estado "${creado.estado?.nombre || 'Abierto'}".`, 'success');
+            showToast(`Caso #${creado.id} registrado exitosamente.`, 'success');
             await refreshSidebarCounts?.();
             await loadIncidentes();
           } catch (err) {
@@ -320,7 +338,7 @@ export async function renderIncidentesView(
             formAlert.appendChild(
               createAlert({
                 type: 'error',
-                title: 'No se pudo crear el incidente',
+                title: 'No se pudo registrar la solicitud',
                 message: err.message,
                 details: err.errors || [],
               }),
@@ -332,41 +350,34 @@ export async function renderIncidentesView(
       },
       [
         formAlert,
-        usuarios.length === 0
-          ? createAlert({
-              type: 'warning',
-              title: 'Catálogo de usuarios vacío',
-              message: 'Verifica la conexión con Express (/api/v1/catalogos) o activa el Modo Simulación Local para cargar usuarios semilla.',
-            })
-          : null,
         el('div', { className: 'field-group' }, [
-          el('label', { className: 'field-label', for: 'inc-titulo' }, 'Título del Incidente *'),
+          el('label', { className: 'field-label', for: 'inc-titulo' }, 'Asunto del incidente *'),
           el('input', {
             type: 'text',
             id: 'inc-titulo',
             name: 'titulo',
             className: 'field-control',
             maxLength: 150,
-            placeholder: 'Ej. VPN corporativa conecta sin acceso a sistemas internos',
+            placeholder: 'Ej. Intermitencia de red inalámbrica en el área administrativa',
             required: true,
           }),
           el('span', { className: 'field-error', dataset: { errorFor: 'titulo' } }),
         ]),
         el('div', { className: 'form-grid-2' }, [
           el('div', { className: 'field-group' }, [
-            el('label', { className: 'field-label', for: 'inc-categoria' }, 'Categoría Tecnológica *'),
+            el('label', { className: 'field-label', for: 'inc-categoria' }, 'Área tecnológica *'),
             el(
               'select',
               { id: 'inc-categoria', name: 'categoriaId', className: 'field-control', required: true },
               [
-                el('option', { value: '' }, 'Seleccionar categoría...'),
+                el('option', { value: '' }, 'Seleccionar área...'),
                 ...(catalogos?.categorias || []).map((c) => el('option', { value: String(c.id) }, c.nombre)),
               ],
             ),
             el('span', { className: 'field-error', dataset: { errorFor: 'categoriaId' } }),
           ]),
           el('div', { className: 'field-group' }, [
-            el('label', { className: 'field-label', for: 'inc-prioridad' }, 'Nivel de Prioridad *'),
+            el('label', { className: 'field-label', for: 'inc-prioridad' }, 'Prioridad de atención *'),
             el(
               'select',
               { id: 'inc-prioridad', name: 'prioridadId', className: 'field-control', required: true },
@@ -379,22 +390,20 @@ export async function renderIncidentesView(
           ]),
         ]),
         el('div', { className: 'field-group' }, [
-          el('label', { className: 'field-label', for: 'inc-usuario' }, 'Técnico / Usuario Responsable *'),
+          el('label', { className: 'field-label', for: 'inc-usuario' }, 'Especialista responsable *'),
           el(
             'select',
             { id: 'inc-usuario', name: 'usuarioId', className: 'field-control', required: true },
             [
-              el('option', { value: '' }, 'Seleccionar responsable activo...'),
-              ...usuarios.map((u) =>
-                el('option', { value: String(u.id) }, `${u.nombre}${u.rol ? ` (${u.rol.replace('_', ' ')})` : ''}`),
-              ),
+              el('option', { value: '' }, 'Seleccionar responsable...'),
+              ...usuarios.map((u) => el('option', { value: String(u.id) }, u.nombre)),
             ],
           ),
           el('span', { className: 'field-error', dataset: { errorFor: 'usuarioId' } }),
         ]),
         el('div', { className: 'field-group' }, [
           el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, [
-            el('label', { className: 'field-label', for: 'inc-descripcion' }, 'Descripción Técnica Detallada *'),
+            el('label', { className: 'field-label', for: 'inc-descripcion' }, 'Descripción del problema *'),
             charCounter,
           ]),
           descTextarea,
@@ -402,10 +411,10 @@ export async function renderIncidentesView(
         ]),
         el(
           'p',
-          { className: 'field-hint', style: { margin: '0.25rem 0 0' } },
-          'Restricción HU01: El estado inicial será "Abierto" y la marca de tiempo será asignada automáticamente por Express.',
+          { className: 'field-hint text-justify', style: { margin: '0.2rem 0 0' } },
+          'Toda nueva solicitud ingresa inicialmente en estado «Abierto» con registro automático de fecha y hora de recepción.',
         ),
-        el('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '0.55rem', marginTop: '0.85rem' } }, [
+        el('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '0.55rem', marginTop: '0.9rem' } }, [
           el('button', { type: 'button', className: 'btn btn--ghost', onClick: closeModal }, 'Cancelar'),
           submitBtn,
         ]),
@@ -413,8 +422,8 @@ export async function renderIncidentesView(
     );
 
     openModal({
-      title: 'Registrar Nuevo Incidente Tecnológico',
-      subtitle: 'Centralización de solicitudes de soporte (RF01 · HU01)',
+      title: 'Nuevo Incidente de Soporte',
+      subtitle: 'Registra los detalles del caso para su atención y seguimiento',
       content: form,
       size: 'md',
     });
@@ -427,38 +436,38 @@ export async function renderIncidentesView(
 
     tableHost.appendChild(
       createDataTable({
-        caption: 'Listado de incidentes tecnológicos registrados',
+        caption: 'Listado de incidentes tecnológicos',
         rows: visibleRows,
-        emptyTitle: 'No se encontraron incidentes con estos criterios',
-        emptyMessage: 'Prueba limpiando los filtros de fecha/categoría o registra un nuevo incidente de soporte.',
+        emptyTitle: 'No se encontraron casos con los filtros seleccionados',
+        emptyMessage: 'Prueba ampliando el rango de fechas, limpiando los filtros activos o registrando una nueva solicitud.',
         emptyAction: el(
           'button',
           { type: 'button', className: 'btn btn--primary btn--sm', onClick: openCreateModal },
-          '+ Registrar Incidente',
+          '+ Nuevo Incidente',
         ),
         onRowClick: (row) => openDetailModal(row),
         columns: [
           {
             key: 'id',
-            label: 'ID',
+            label: 'Código',
             render: (row) => el('span', { className: 'cell-id' }, `#${row.id}`),
           },
           {
             key: 'titulo',
-            label: 'Incidente',
+            label: 'Solicitud y Resumen',
             render: (row) =>
               el('div', {}, [
                 el('span', { className: 'cell-title', textContent: row.titulo }),
                 el('span', {
                   className: 'cell-sub',
                   textContent:
-                    row.descripcion.length > 88 ? `${row.descripcion.slice(0, 88)}…` : row.descripcion,
+                    row.descripcion.length > 95 ? `${row.descripcion.slice(0, 95)}…` : row.descripcion,
                 }),
               ]),
           },
           {
             key: 'categoria',
-            label: 'Categoría',
+            label: 'Área',
             render: (row) => el('span', { className: 'hud-badge' }, row.categoria?.nombre || '—'),
           },
           {
@@ -468,13 +477,13 @@ export async function renderIncidentesView(
           },
           {
             key: 'estado',
-            label: 'Estado (HU02)',
+            label: 'Estado',
             render: (row) => {
               const sel = el(
                 'select',
                 {
                   className: 'inline-select',
-                  'aria-label': `Cambiar estado del incidente #${row.id}`,
+                  'aria-label': `Actualizar estado del caso #${row.id}`,
                   onChange: async () => {
                     const nuevoEstadoId = Number(sel.value);
                     sel.disabled = true;
@@ -482,12 +491,12 @@ export async function renderIncidentesView(
                       const updated = await irisApi.cambiarEstadoIncidente(row.id, nuevoEstadoId);
                       const idx = rawIncidentes.findIndex((x) => x.id === row.id);
                       if (idx >= 0) rawIncidentes[idx] = updated;
-                      showToast(`Incidente #${row.id} → ${updated.estado.nombre}`, 'success');
+                      showToast(`Caso #${row.id} actualizado a «${updated.estado.nombre}».`, 'success');
                       await refreshSidebarCounts?.();
                       renderTable();
                     } catch (err) {
                       sel.value = String(row.estado?.id || '');
-                      showToast(err.message || 'No se pudo cambiar el estado.', 'error');
+                      showToast(err.message || 'No se pudo actualizar el estado.', 'error');
                     } finally {
                       sel.disabled = false;
                     }
@@ -505,11 +514,11 @@ export async function renderIncidentesView(
           },
           {
             key: 'responsable',
-            label: 'Responsable / Fecha',
+            label: 'Responsable',
             render: (row) =>
               el('div', {}, [
-                el('span', { className: 'cell-title', style: { fontSize: '0.82rem' }, textContent: row.responsable?.nombre || '—' }),
-                el('span', { className: 'cell-sub', textContent: formatDateTime(row.fechaCreacion) }),
+                el('span', { className: 'cell-title', style: { fontSize: '0.83rem' }, textContent: row.responsable?.nombre || '—' }),
+                el('span', { className: 'field-hint', textContent: formatDateTime(row.fechaCreacion) }),
               ]),
           },
           {
@@ -525,17 +534,17 @@ export async function renderIncidentesView(
                     className: 'btn btn--ghost btn--sm',
                     onClick: () => openDetailModal(row),
                   },
-                  'Detalle',
+                  'Ver ficha',
                 ),
                 el(
                   'button',
                   {
                     type: 'button',
                     className: 'btn btn--secondary btn--sm',
-                    title: 'Consultar orientación técnica RAG para este incidente',
+                    title: 'Recibir sugerencias de solución para este caso',
                     onClick: () => navigateTo(ROUTES.ASISTENTE, { incidenteId: row.id }),
                   },
-                  '✦ IA',
+                  '✦ Asistir',
                 ),
               ]),
           },
@@ -547,24 +556,7 @@ export async function renderIncidentesView(
   async function loadIncidentes() {
     clearContainer(alertHost);
     clearContainer(tableHost);
-    tableHost.appendChild(createSkeletonBlock({ rows: 6, label: 'Consultando incidentes en Express...' }));
-
-    if (isDemoModeEnabled()) {
-      alertHost.appendChild(
-        createAlert({
-          type: 'warning',
-          title: 'Modo Simulación Local activo (Semilla 20260831)',
-          message: 'Estás visualizando y operando sobre los 150 incidentes deterministas en memoria.',
-          actions: [
-            el(
-              'button',
-              { type: 'button', className: 'btn btn--secondary btn--sm', onClick: disableDemoAndReload },
-              'Conectar a Express API Real',
-            ),
-          ],
-        }),
-      );
-    }
+    tableHost.appendChild(createSkeletonBlock({ rows: 6, label: 'Consultando solicitudes...' }));
 
     try {
       rawIncidentes = await irisApi.listarIncidentes({
@@ -577,32 +569,20 @@ export async function renderIncidentesView(
       renderTable();
     } catch (err) {
       clearContainer(tableHost);
-      const actions = [
-        el('button', { type: 'button', className: 'btn btn--secondary btn--sm', onClick: loadIncidentes }, '↻ Reintentar'),
-        el('button', { type: 'button', className: 'btn btn--ghost btn--sm', onClick: openApiConfigModal }, 'Configurar Dirección API'),
-      ];
-      if (err.code === 'NETWORK_ERROR') {
-        actions.push(
-          el(
-            'button',
-            { type: 'button', className: 'btn btn--primary btn--sm', onClick: enableDemoAndReload },
-            'Activar Simulación Local (Semilla)',
-          ),
-        );
-      }
       alertHost.appendChild(
         createAlert({
           type: 'error',
-          title: 'Error al consultar incidentes',
+          title: 'Revisa los criterios de filtrado',
           message: err.message,
           details: err.errors || [],
-          actions,
+          actions: [
+            el('button', { type: 'button', className: 'btn btn--secondary btn--sm', onClick: loadIncidentes }, 'Reintentar'),
+          ],
         }),
       );
     }
   }
 
-  /* ---- Eventos reactivos de filtros ---- */
   for (const [ctrl, key] of [
     [selectCategoria, 'categoriaId'],
     [selectPrioridad, 'prioridadId'],
@@ -648,11 +628,11 @@ export async function renderIncidentesView(
   const filterPanel = el('section', { className: 'hud-panel' }, [
     el('div', { className: 'section-header' }, [
       el('div', {}, [
-        el('h2', { className: 'section-header__title' }, 'Central de Solicitudes e Incidentes'),
+        el('h2', { className: 'section-header__title' }, 'Bandeja Central de Solicitudes'),
         el(
           'p',
-          { className: 'section-header__desc' },
-          'Filtra por categoría, prioridad, estado o rango de fechas y actualiza estados con impacto directo en el Dashboard SQL.',
+          { className: 'section-header__desc text-justify' },
+          'Administra los casos reportados por los usuarios de la organización, actualiza su estado de avance en tiempo real y solicita orientación inteligente con un clic.',
         ),
       ]),
       el(
@@ -662,12 +642,12 @@ export async function renderIncidentesView(
       ),
     ]),
     el('div', { className: 'filters-bar' }, [
-      el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Categoría'), selectCategoria]),
+      el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Área'), selectCategoria]),
       el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Prioridad'), selectPrioridad]),
       el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Estado'), selectEstado]),
       el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Desde'), inputDesde]),
       el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Hasta'), inputHasta]),
-      el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Búsqueda rápida'), inputBusqueda]),
+      el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Búsqueda'), inputBusqueda]),
       el('div', { className: 'field-group' }, [clearBtn]),
     ]),
   ]);
