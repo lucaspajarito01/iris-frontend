@@ -211,6 +211,11 @@ describe('Validación Funcional de Vistas DOM, Enrutador y Gráficos SVG', () =>
   let server;
   let apiBaseUrl;
   const store = buildSeedStore(SEMILLA_FIJA);
+  // Respuesta de GET /usuarios según el contrato: solo roles usuario y admin.
+  const usuariosContrato = [
+    { id: 1, nombre: 'Marta Gómez', correo: 'marta@iris.local', rol: 'admin', activo: true },
+    { id: 2, nombre: 'Ricardo Salazar', correo: 'ricardo@iris.local', rol: 'usuario', activo: true },
+  ];
 
   before(async () => {
     server = http.createServer((req, res) => {
@@ -233,7 +238,7 @@ describe('Validación Funcional de Vistas DOM, Enrutador y Gráficos SVG', () =>
         return;
       }
       if (url.pathname === '/api/v1/usuarios') {
-        send(200, { ok: true, data: store.catalogos.usuarios });
+        send(200, { ok: true, data: usuariosContrato });
         return;
       }
       if (url.pathname.endsWith('/consultas')) {
@@ -370,14 +375,63 @@ describe('Validación Funcional de Vistas DOM, Enrutador y Gráficos SVG', () =>
     assert.ok(pendHost.textContent.includes('Bandeja de Sugerencias de Guías'));
 
     const adminHost = document.createElement('main');
-    await renderAdminGestionView(adminHost, { catalogos: store.catalogos });
-    assert.ok(adminHost.textContent.includes('Crear Cuenta para Técnicos'));
+    await renderAdminGestionView(adminHost, {
+      catalogos: store.catalogos,
+      currentUser: { id: 1, nombre: 'Marta Gómez', rol: 'admin' },
+    });
     assert.ok(adminHost.textContent.includes('Gestión de Usuarios y Roles'));
+    assert.ok(adminHost.textContent.includes('Áreas Tecnológicas Activas'));
+    assert.ok(!adminHost.textContent.includes('Crear Cuenta para Técnicos'), 'No hay endpoint para crear cuentas técnicas');
 
     for (const host of [loginHost, perfilHost, userHost, techHost, pendHost, adminHost]) {
       const txt = host.textContent;
       assert.ok(!txt.includes('localhost:3000'), 'No debe exponer localhost:3000');
       assert.ok(!txt.includes('/api/v1'), 'No debe exponer /api/v1');
+    }
+  });
+
+  it('5. Gestión de roles ofrece solo usuario y admin y deshabilita el selector de la fila del propio admin', async () => {
+    const adminHost = document.createElement('main');
+    await renderAdminGestionView(adminHost, {
+      catalogos: store.catalogos,
+      currentUser: { id: 1, nombre: 'Marta Gómez', rol: 'admin' },
+    });
+
+    const selectores = adminHost.querySelectorAll('select');
+    assert.equal(selectores.length, usuariosContrato.length);
+    for (const sel of selectores) {
+      const valores = sel.children.map((opt) => opt.value);
+      assert.deepEqual(valores, ['usuario', 'admin']);
+    }
+
+    const propio = selectores.find((s) => s.getAttribute('aria-label') === 'Asignar rol a Marta Gómez');
+    const ajeno = selectores.find((s) => s.getAttribute('aria-label') === 'Asignar rol a Ricardo Salazar');
+    assert.equal(propio.disabled, true);
+    assert.equal(ajeno.disabled, false);
+  });
+
+  it('6. Panel de técnico lista solo los casos asignados al usuario actual, sin los de otros ni los sin responsable', async () => {
+    const original = store.incidentes;
+    const base = original[0];
+    store.incidentes = [
+      { ...base, id: 901, titulo: 'Caso propio', responsable: { id: 3, nombre: 'Elena Ruiz' } },
+      { ...base, id: 902, titulo: 'Caso ajeno', responsable: { id: 4, nombre: 'Tomás Herrera' } },
+      { ...base, id: 903, titulo: 'Caso sin responsable', responsable: null },
+    ];
+    try {
+      const host = document.createElement('main');
+      await renderTecnicoView(host, {
+        catalogos: store.catalogos,
+        currentUser: { id: 3, nombre: 'Elena Ruiz', rol: 'experto' },
+        navigateTo: () => {},
+        mode: 'casos',
+      });
+      assert.equal(host.querySelectorAll('.hud-table__row').length, 1);
+      assert.ok(host.textContent.includes('Caso propio'));
+      assert.ok(!host.textContent.includes('Caso ajeno'));
+      assert.ok(!host.textContent.includes('Caso sin responsable'));
+    } finally {
+      store.incidentes = original;
     }
   });
 });

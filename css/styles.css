@@ -235,13 +235,14 @@ body.sidebar-collapsed {
   width: 42px;
   height: 42px;
   flex-shrink: 0;
-  border-radius: 13px;
-  background: linear-gradient(145deg, var(--iris-c4) 0%, var(--iris-c3) 55%, var(--iris-c2) 100%);
-  border: 1px solid var(--glass-border-strong);
-  box-shadow: var(--glass-highlight), 0 8px 18px rgba(6, 20, 27, 0.5);
   display: grid;
   place-items: center;
-  color: var(--text-primary);
+}
+
+.brand__emblem img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .brand__text {
@@ -1637,6 +1638,93 @@ textarea.field-control {
   }
 }
 
+/* ==========================================================================
+   Animación de carga previa al login (ojo de IRIS)
+   ========================================================================== */
+@property --intro-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.intro {
+  --intro-e: clamp(160px, 30vmin, 256px);
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  perspective: 900px;
+  overflow: hidden;
+  background: #06141B;
+}
+
+.intro__eye {
+  width: var(--intro-e);
+  height: var(--intro-e);
+  animation: intro-emerge 1.5s 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.intro__name {
+  position: absolute;
+  top: calc(50% + var(--intro-e) / 2 + 1.1rem);
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: clamp(1.9rem, 6vmin, 2.9rem);
+  font-weight: 700;
+  color: var(--text-primary);
+  animation: intro-name 1.2s 1.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Una sola curva suave mueve el giro del ojo y la apertura de la pupila; el borde del agujero es difuso. */
+.intro.is-revealing {
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent var(--intro-r), #000 calc(var(--intro-r) + 36px));
+  mask-image: radial-gradient(circle at 50% 50%, transparent var(--intro-r), #000 calc(var(--intro-r) + 36px));
+  animation: intro-hole 2.2s cubic-bezier(0.65, 0, 0.2, 1) forwards;
+}
+
+.intro.is-revealing .intro__eye {
+  animation: intro-spin 2.2s cubic-bezier(0.65, 0, 0.2, 1) forwards;
+}
+
+.intro.is-revealing .intro__name {
+  animation: intro-name-out 0.7s ease-in-out forwards;
+}
+
+.intro.is-fading {
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+@keyframes intro-emerge {
+  from { opacity: 0; transform: translateZ(-700px) scale(0.6); filter: blur(12px); }
+  to   { opacity: 1; transform: translateZ(0) scale(1); filter: blur(0); }
+}
+
+@keyframes intro-name {
+  from { opacity: 0; transform: translateZ(-500px); letter-spacing: 1.1em; filter: blur(8px); }
+  to   { opacity: 1; transform: translateZ(0); letter-spacing: 0.55em; filter: blur(0); }
+}
+
+@keyframes intro-name-out {
+  from { opacity: 1; letter-spacing: 0.55em; }
+  to   { opacity: 0; letter-spacing: 0.55em; }
+}
+
+@keyframes intro-spin {
+  from { transform: rotate(0deg) scale(1); opacity: 1; }
+  80%  { opacity: 1; }
+  to   { transform: rotate(360deg) scale(1.25); opacity: 0; }
+}
+
+@keyframes intro-hole {
+  from { --intro-r: 0px; }
+  to   { --intro-r: 90vmax; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1680,10 +1768,6 @@ body.theme-light {
     radial-gradient(circle at 12% 16%, rgba(155, 168, 171, 0.55) 0%, transparent 45%),
     radial-gradient(circle at 86% 14%, rgba(74, 92, 106, 0.22) 0%, transparent 46%),
     radial-gradient(circle at 74% 84%, rgba(155, 168, 171, 0.48) 0%, transparent 45%);
-}
-
-body.theme-light .brand__emblem {
-  color: #CCD0CF;
 }
 
 body.theme-light .nav-link[aria-current="page"],
@@ -1805,18 +1889,11 @@ body.theme-light .auth-hero p {
   color: #9BA8AB;
 }
 
-.auth-hero__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  width: fit-content;
-  padding: 0.35rem 0.75rem;
-  border-radius: 999px;
-  background: rgba(6, 20, 27, 0.45);
-  border: 1px solid rgba(204, 208, 207, 0.22);
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #CCD0CF;
+.auth-hero__logo {
+  display: block;
+  width: auto;
+  height: clamp(150px, 22vw, 210px);
+  margin: 0 auto;
 }
 
 .auth-form-pane {

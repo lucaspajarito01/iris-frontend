@@ -29,6 +29,7 @@ import {
   closeModal,
 } from './ui.js';
 import { renderLoginView } from './views/login.view.js';
+import { mostrarIntro } from './intro.js';
 import { renderDashboardView } from './views/dashboard.view.js';
 import { renderIncidentesView } from './views/incidentes.view.js';
 import { renderConocimientoView } from './views/conocimiento.view.js';
@@ -100,7 +101,7 @@ const VIEW_META = Object.freeze({
   },
   [ROUTES.ADMINISTRACION]: {
     heading: 'Usuarios, Roles y Áreas Tecnológicas',
-    subtitle: 'Asignación de interfaces por rol, creación de cuentas técnicas y registro de áreas',
+    subtitle: 'Asignación de roles de usuario y administrador y registro de áreas tecnológicas',
     roles: ['admin'],
   },
   [ROUTES.MI_SOPORTE]: {
@@ -604,6 +605,7 @@ export async function mountActiveRoute() {
   } else if (route === ROUTES.ADMINISTRACION) {
     await renderAdminGestionView(mainView, {
       catalogos,
+      currentUser: appState.currentUser,
       onCatalogosChanged: () => ensureCatalogos({ force: true }),
     });
   } else if (route === ROUTES.DASHBOARD) {
@@ -626,6 +628,7 @@ export async function mountActiveRoute() {
 }
 
 async function bootstrapApp() {
+  const intro = mostrarIntro();
   applyTheme(appState.theme);
 
   const progressBar = document.getElementById('http-progress');
@@ -700,6 +703,9 @@ async function bootstrapApp() {
   }
 
   await mountActiveRoute();
+
+  if (appState.currentUser) intro.descartar();
+  else await intro.revelar();
 }
 
 if (typeof document !== 'undefined' && document.getElementById('main-view')) {

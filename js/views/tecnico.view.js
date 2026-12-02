@@ -357,7 +357,7 @@ export async function renderTecnicoView(
   try {
     const todos = await irisApi.listarIncidentes();
     misCasos = Array.isArray(todos)
-      ? todos.filter((i) => !i.responsable?.id || i.responsable.id === currentUser?.id)
+      ? todos.filter((i) => i.responsable?.id === currentUser?.id)
       : [];
     renderMetrics();
     if (mode !== 'guias') renderCasesTable();

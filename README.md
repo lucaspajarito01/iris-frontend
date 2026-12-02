@@ -21,10 +21,12 @@ La interfaz emplea contenedores flotantes de cristal esmerilado (`backdrop-filte
 
 ---
 
-## Control de Acceso, Login y Tres Interfaces por Rol
+## Control de Acceso, Login e Interfaces por Rol
+
+> **Estado actual:** el backend conserva únicamente los roles `usuario` y `admin` con inicio de sesión. La interfaz de técnico/experto está preparada en el cliente, pero ninguna cuenta puede entrar a ella hasta que el backend habilite esos roles. Las cuentas nuevas se crean solo mediante el registro público (rol `usuario`); no existe un alta de cuentas desde la administración.
 
 1. **Autenticación y Registro (`#/login`):**
-   - Pantalla de ingreso y creación de cuentas conectada a `/api/v1/auth/login`, `/api/v1/auth/registro`, `/api/v1/auth/yo` y `/api/v1/auth/logout` con cookie de sesión `httpOnly`.
+   - Pantalla de ingreso y registro público conectada a `/api/v1/auth/login`, `/api/v1/auth/registro`, `/api/v1/auth/yo` y `/api/v1/auth/logout` con cookie de sesión `httpOnly`.
    - Guardián de rutas en `js/app.js` que valida sesión y sincronización en vivo con el servidor; si el backend no está en ejecución o la base de datos no está sincronizada, bloquea la operación sin utilizar datos simulados.
 
 2. **Interfaz de Usuario (`rol: usuario` → `#/mi-soporte`):**
@@ -32,20 +34,20 @@ La interfaz emplea contenedores flotantes de cristal esmerilado (`backdrop-filte
    - **Asistente IA Integrado:** Consulta directa al Asistente Inteligente dentro de la misma vista para recibir orientación basada en guías verificadas.
    - **Sugerencias de Guías:** Formulario para documentar incidentes resueltos (descripción, síntomas frecuentes, causa identificada y solución) y enviarlos al panel del administrador para su aprobación o rechazo.
 
-3. **Interfaz de Técnico / Experto (`rol: tecnico` | `experto` → `#/mi-desempeno`):**
-   - Visualiza únicamente las **solicitudes asignadas a su cuenta**, ordenadas con **las más críticas primero**, con capacidad de actualizar estado y consultar al **Asistente IA**.
+3. **Interfaz de Técnico / Experto (`rol: tecnico` | `experto` → `#/mi-desempeno`) · preparada, sin acceso hoy:**
+   - Visualiza únicamente las **solicitudes asignadas a su cuenta** (nunca las que no tienen responsable), ordenadas con **las más críticas primero**, con capacidad de actualizar estado y consultar al **Asistente IA**.
    - **Métricas Propias:** 4 tarjetas KPI y 4 gráficas interactivas de desempeño calculadas exclusivamente sobre sus casos asignados.
    - Puede aportar nuevas guías al catálogo como sugerencias para revisión administrativa (sin aprobar sugerencias ajenas).
 
-4. **Interfaz de Administrador / Jefe de Soporte (`rol: admin` | `jefe_soporte` → `#/dashboard`):**
+4. **Interfaz de Administrador (`rol: admin` → `#/dashboard`):**
    - **Panel General (`#/dashboard` · `INC-24`):** 4 tarjetas KPI, filtros reactivos por fecha, área y prioridad, y 4 gráficos interactivos en JS puro + SVG (curva suave Bézier, barras cápsula, anillo segmentado y tiempos promedio por área).
    - **Pendientes y Sugerencias de Guías (`#/pendientes`):** Ventana dedicada para revisar solicitudes abiertas/en progreso, asignarles **prioridad** y **estado**, y **aceptar o declinar** sugerencias de guías enviadas por usuarios y técnicos.
    - **Gestión de Incidentes (`#/incidentes` · `INC-20`):** Bandeja completa ordenada automáticamente por estado activo y criticidad (**Crítica → Alta → Media → Baja** primero), sin selector manual de responsable (asignado automáticamente al administrador único).
    - **Base de Conocimiento (`#/conocimiento`):** Catálogo de guías verificadas, edición, verificación y sincronización con el buscador inteligente (`POST /api/v1/articulos/indexar`).
-   - **Roles y Áreas Tecnológicas (`#/administracion`):** Asignación de roles por usuario (`usuario`, `tecnico`, `experto`, `jefe_soporte`, `admin`), creación de cuentas técnicas y alta de nuevas áreas tecnológicas.
+   - **Roles y Áreas Tecnológicas (`#/administracion`):** Listado de usuarios y asignación de rol entre `usuario` y `admin` (el selector de tu propia fila queda deshabilitado: un administrador no puede cambiar su propio rol) y alta de nuevas áreas tecnológicas.
    - **Asistente Inteligente (`#/asistente` · `INC-26`):** Orientación paso a paso con fuentes verificadas, historial por caso y calificación de `1` a `5` estrellas.
 
-5. **Ajustes de Perfil y Apariencia (`#/perfil` · todos los roles):**
+5. **Ajustes de Perfil y Apariencia (`#/perfil` · usuario y admin):**
    - Actualización de nombre completo, correo electrónico y contraseña, además de conmutador inmediato entre **Modo Oscuro** y **Modo Claro** y cierre seguro de sesión.
 
 ---
@@ -69,20 +71,22 @@ iris-frontend/
 │   ├── analytics-engine.js           # Motor determinista de los 7 indicadores SQL
 │   ├── app.js                        # Enrutador SPA, guardián por rol y verificación de sincronización
 │   └── views/
-│       ├── login.view.js             # Acceso y registro de cuentas por rol
+│       ├── login.view.js             # Acceso y registro público de cuentas
 │       ├── perfil.view.js            # Ajustes personales, contraseña y modo claro/oscuro
 │       ├── usuario.view.js           # Portal de usuario: asistencia, IA directa y sugerencia de guías
-│       ├── tecnico.view.js           # Panel de técnico/experto: casos asignados y métricas propias
-│       ├── admin-gestion.view.js     # Pendientes con prioridad, bandeja de guías, roles y áreas
+│       ├── tecnico.view.js           # Panel de técnico/experto (preparado, sin acceso hoy): casos asignados y métricas propias
+│       ├── admin-gestion.view.js     # Pendientes con prioridad, bandeja de guías, roles (usuario/admin) y áreas
 │       ├── dashboard.view.js         # Panel General ejecutivo con grilla Bento
 │       ├── incidentes.view.js        # Bandeja de incidentes ordenada por criticidad
 │       ├── conocimiento.view.js      # Biblioteca de soluciones verificadas y sincronización
 │       └── asistente.view.js         # Consulta inteligente, historial por caso y valoración 1–5
 └── tests/
     ├── support/test-fixtures.js      # Datos aislados exclusivamente para pruebas automatizadas
+    ├── support/openapi.backend.json  # Copia de docs/openapi.json del backend; se actualiza al cambiar el contrato
     ├── frontend-unit.test.js         # Pruebas unitarias de paleta, curvas SVG y control por rol
     ├── frontend-integration.test.js  # Integración E2E contra el contrato OpenAPI 3.1 y bloqueo sin backend
-    └── frontend-dom-views.test.js    # Montaje de todas las vistas por rol y ausencia de URLs técnicas
+    ├── frontend-dom-views.test.js    # Montaje de todas las vistas por rol y ausencia de URLs técnicas
+    └── frontend-contract.test.js     # Cada ruta del cliente existe en el contrato OpenAPI del backend
 ```
 
 ---
@@ -106,6 +110,14 @@ npm start
 # 4. Ejecutar la suite completa de pruebas automatizadas
 npm test
 ```
+
+---
+
+## Despliegue
+
+- **Frontend:** GitHub Pages desde `main`, con el dominio `app.lordepre.com` (archivo `CNAME` en la raíz).
+- **API:** `https://api.lordepre.com/api/v1`, servida por `iris-backend` (ver su `docs/despliegue.md`).
+- El cliente elige la URL de la API según el dominio: en `app.lordepre.com` usa la de producción y en cualquier otro (por ejemplo `localhost:5500`) usa `http://localhost:3000/api/v1`. Frontend y API deben ser del mismo sitio (`lordepre.com`) para que viaje la cookie de sesión. El backend debe tener `CORS_ORIGINS=https://app.lordepre.com`.
 
 ---
 
