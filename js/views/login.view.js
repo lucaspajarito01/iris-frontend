@@ -20,6 +20,8 @@ export function renderLoginView(
     onAuthenticated,
     theme = 'dark',
     onToggleTheme = null,
+    serviceReady = true,
+    onRetrySync = null,
   } = {},
 ) {
   let mode = 'login'; // 'login' | 'registro'
@@ -57,7 +59,16 @@ export function renderLoginView(
         autocomplete: 'current-password',
         required: true,
       });
-      const submitBtn = el('button', { type: 'submit', className: 'btn btn--primary', style: { width: '100%' } }, 'Ingresar a IRIS');
+      const submitBtn = el(
+        'button',
+        {
+          type: 'submit',
+          className: 'btn btn--primary',
+          style: { width: '100%' },
+          disabled: !serviceReady,
+        },
+        'Ingresar a IRIS',
+      );
 
       const form = el(
         'form',
@@ -67,6 +78,16 @@ export function renderLoginView(
           onSubmit: async (ev) => {
             ev.preventDefault();
             clearContainer(alertHost);
+            if (!serviceReady) {
+              alertHost.appendChild(
+                createAlert({
+                  type: 'error',
+                  title: 'Servicio central no sincronizado',
+                  message: 'No es posible iniciar sesión mientras el servidor principal no esté en línea.',
+                }),
+              );
+              return;
+            }
             const correo = correoInput.value.trim().toLowerCase();
             const contrasena = passInput.value;
 
@@ -114,53 +135,7 @@ export function renderLoginView(
         ],
       );
 
-      const quickAccess = el('div', { style: { marginTop: '0.45rem', paddingTop: '0.9rem', borderTop: '1px solid var(--glass-border)' } }, [
-        el('p', { className: 'field-hint text-justify', style: { margin: '0 0 0.55rem' } }, 'Acceso rápido de demostración por perfil para explorar las tres interfaces en entorno local:'),
-        el('div', { className: 'auth-quick-grid' }, [
-          el(
-            'button',
-            {
-              type: 'button',
-              className: 'btn btn--secondary btn--sm',
-              onClick: async () => {
-                correoInput.value = 'usuario@iris.local';
-                passInput.value = 'Usuario1234!';
-                form.dispatchEvent(new Event('submit', { cancelable: true }));
-              },
-            },
-            'Usuario',
-          ),
-          el(
-            'button',
-            {
-              type: 'button',
-              className: 'btn btn--secondary btn--sm',
-              onClick: async () => {
-                correoInput.value = 'elena.ruiz@iris.local';
-                passInput.value = 'Tecnico1234!';
-                form.dispatchEvent(new Event('submit', { cancelable: true }));
-              },
-            },
-            'Técnico / Experto',
-          ),
-          el(
-            'button',
-            {
-              type: 'button',
-              className: 'btn btn--secondary btn--sm',
-              onClick: async () => {
-                correoInput.value = 'admin@iris.local';
-                passInput.value = 'Admin1234!';
-                form.dispatchEvent(new Event('submit', { cancelable: true }));
-              },
-            },
-            'Administrador',
-          ),
-        ]),
-      ]);
-
       formHost.appendChild(form);
-      formHost.appendChild(quickAccess);
       return;
     }
 
@@ -190,7 +165,16 @@ export function renderLoginView(
       placeholder: 'Mínimo 8 caracteres',
       required: true,
     });
-    const submitBtn = el('button', { type: 'submit', className: 'btn btn--primary', style: { width: '100%' } }, 'Crear mi cuenta');
+    const submitBtn = el(
+      'button',
+      {
+        type: 'submit',
+        className: 'btn btn--primary',
+        style: { width: '100%' },
+        disabled: !serviceReady,
+      },
+      'Crear mi cuenta',
+    );
 
     const regForm = el(
       'form',
@@ -314,11 +298,33 @@ export function renderLoginView(
     ]),
   ]);
 
+  const syncBanner = !serviceReady
+    ? createAlert({
+        type: 'error',
+        title: 'Servicio central no sincronizado',
+        message: 'La aplicación requiere conexión activa con el servidor y su base de datos para autenticar usuarios y consultar información real.',
+        actions: onRetrySync
+          ? [
+              el(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn btn--secondary btn--sm',
+                  onClick: () => onRetrySync(),
+                },
+                '↻ Reintentar conexión',
+              ),
+            ]
+          : [],
+      })
+    : null;
+
   const formPane = el('div', { className: 'auth-form-pane' }, [
     el('div', {}, [
       el('h2', { style: { margin: 0, fontSize: '1.35rem', fontWeight: '750' } }, 'Bienvenido'),
       el('p', { className: 'field-hint text-justify', style: { margin: '0.25rem 0 0' } }, 'Inicia sesión con tus credenciales o crea una nueva cuenta de usuario.'),
     ]),
+    syncBanner,
     el('div', { className: 'auth-tabs', role: 'tablist' }, [tabLogin, tabRegistro]),
     alertHost,
     formHost,

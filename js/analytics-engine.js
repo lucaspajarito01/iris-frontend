@@ -6,8 +6,7 @@
  *     7 agregaciones SQL sobre los registros reales devueltos por GET /api/v1/incidentes.
  */
 
-import { CONFIG, isDemoModeEnabled } from './config.js';
-import { irisApi, ApiError, getConnectionMode } from './api.js';
+import { irisApi, ApiError } from './api.js';
 
 function round1(value) {
   const n = Number(value);
@@ -71,12 +70,8 @@ export function computeAnalyticsFromIncidentes(
   { granularidad = 'semanal' } = {},
 ) {
   const list = Array.isArray(incidentes) ? incidentes : [];
-  const categoriasBase = catalogos?.categorias?.length
-    ? catalogos.categorias
-    : CONFIG.CATALOGOS_REFERENCIA.categorias;
-  const prioridadesBase = catalogos?.prioridades?.length
-    ? catalogos.prioridades
-    : CONFIG.CATALOGOS_REFERENCIA.prioridades;
+  const categoriasBase = catalogos?.categorias?.length ? catalogos.categorias : [];
+  const prioridadesBase = catalogos?.prioridades?.length ? catalogos.prioridades : [];
 
   const totalIncidentes = list.length;
   let totalResueltos = 0;
@@ -362,14 +357,6 @@ export async function fetchDashboardAnalytics(
     prioridadId: filtros.prioridadId || undefined,
   };
 
-  if (isDemoModeEnabled() || getConnectionMode() === 'local') {
-    const incidentes = await irisApi.listarIncidentes(cleanQuery);
-    return {
-      source: 'simulacion-semilla-sql',
-      ...computeAnalyticsFromIncidentes(incidentes, catalogos, { granularidad }),
-    };
-  }
-
   try {
     const [
       resumen,
@@ -402,12 +389,11 @@ export async function fetchDashboardAnalytics(
       }),
     };
   } catch (err) {
-    // Si /api/v1/analitica/* devuelve 404 o el servicio central no está levantado (NETWORK_ERROR),
-    // conmuta limpiamente al listado verificable de incidentes (remoto o autónomo local)
-    if (err instanceof ApiError && (err.status === 404 || err.code === 'NETWORK_ERROR')) {
+    // Si el endpoint /api/v1/analitica/* responde 404, calcula sobre las filas reales devueltas por GET /api/v1/incidentes
+    if (err instanceof ApiError && err.status === 404) {
       const incidentes = await irisApi.listarIncidentes(cleanQuery);
       return {
-        source: err.code === 'NETWORK_ERROR' ? 'simulacion-semilla-sql' : 'api-incidentes-sql',
+        source: 'api-incidentes-sql',
         ...computeAnalyticsFromIncidentes(incidentes, catalogos, { granularidad }),
       };
     }
