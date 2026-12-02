@@ -25,7 +25,7 @@ La interfaz emplea contenedores flotantes de cristal esmerilado (`backdrop-filte
 
 1. **Autenticación y Registro (`#/login`):**
    - Pantalla de ingreso y creación de cuentas conectada a `/api/v1/auth/login`, `/api/v1/auth/registro`, `/api/v1/auth/yo` y `/api/v1/auth/logout` con cookie de sesión `httpOnly`.
-   - Guardián de rutas en `js/app.js` que valida sesión y restringe cada vista según el rol autenticado, con botones de demostración rápida para probar los tres perfiles en entorno local autónomo.
+   - Guardián de rutas en `js/app.js` que valida sesión y sincronización en vivo con el servidor; si el backend no está en ejecución o la base de datos no está sincronizada, bloquea la operación sin utilizar datos simulados.
 
 2. **Interfaz de Usuario (`rol: usuario` → `#/mi-soporte`):**
    - **Panel de Asistencia:** Envío de solicitudes indicando **título**, **área tecnológica** y **descripción** (el administrador asigna prioridad y estado) junto con seguimiento de estado en tiempo real.
@@ -63,12 +63,11 @@ iris-frontend/
 │   └── styles.css                    # Sistema visual Liquid-Glass oscuro/claro responsive (1512 / 834 / 390 px)
 ├── js/
 │   ├── config.js                     # Paleta oficial, roles, tema, rutas y preferencias locales
-│   ├── api.js                        # Cliente HTTP con credentials: 'include' y respaldo autónomo
+│   ├── api.js                        # Cliente HTTP estricto con credentials: 'include' hacia el backend
 │   ├── ui.js                         # Componentes DOM seguros contra XSS, iconos SVG, tablas y modales
 │   ├── charts.js                     # 4 gráficos ejecutivos en JavaScript puro + SVG
 │   ├── analytics-engine.js           # Motor determinista de los 7 indicadores SQL
-│   ├── seed-fallback.js              # Semilla reproducible (20260831: 150 incidentes, 28 guías y cuentas demo)
-│   ├── app.js                        # Enrutador SPA, guardián por rol y navegación lateral dinámica
+│   ├── app.js                        # Enrutador SPA, guardián por rol y verificación de sincronización
 │   └── views/
 │       ├── login.view.js             # Acceso y registro de cuentas por rol
 │       ├── perfil.view.js            # Ajustes personales, contraseña y modo claro/oscuro
@@ -80,8 +79,9 @@ iris-frontend/
 │       ├── conocimiento.view.js      # Biblioteca de soluciones verificadas y sincronización
 │       └── asistente.view.js         # Consulta inteligente, historial por caso y valoración 1–5
 └── tests/
-    ├── frontend-unit.test.js         # Pruebas unitarias de paleta, semilla, curvas SVG y control por rol
-    ├── frontend-integration.test.js  # Integración E2E contra el contrato OpenAPI 3.1 de iris-backend
+    ├── support/test-fixtures.js      # Datos aislados exclusivamente para pruebas automatizadas
+    ├── frontend-unit.test.js         # Pruebas unitarias de paleta, curvas SVG y control por rol
+    ├── frontend-integration.test.js  # Integración E2E contra el contrato OpenAPI 3.1 y bloqueo sin backend
     └── frontend-dom-views.test.js    # Montaje de todas las vistas por rol y ausencia de URLs técnicas
 ```
 
@@ -90,7 +90,7 @@ iris-frontend/
 ## Requisitos e Instalación Local (Sin Docker · `HU11`)
 
 - **Node.js** `v20.0.0` o superior.
-- **Backend asociado:** `iris-backend` ejecutándose en `http://localhost:3000` (`CORS_ORIGINS` autoriza `http://localhost:5500` con `credentials: true`). Si el backend no está encendido, la plataforma opera automáticamente en **Modo autónomo activo**.
+- **Backend obligatorio en vivo:** `iris-backend` ejecutándose y sincronizado en `http://localhost:3000` (`CORS_ORIGINS` autoriza `http://localhost:5500` con `credentials: true`). La interfaz bloquea la operación si el servidor central o su base de datos no están disponibles.
 
 ```bash
 # 1. Clonar el repositorio

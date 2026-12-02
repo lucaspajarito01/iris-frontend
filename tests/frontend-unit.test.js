@@ -13,7 +13,7 @@ import {
 } from '../js/config.js';
 import { isRouteAllowedForUser, getDefaultRouteForUser } from '../js/app.js';
 import { buildQueryString, ApiError } from '../js/api.js';
-import { buildSeedStore, SEMILLA_FIJA } from '../js/seed-fallback.js';
+import { buildSeedStore, SEMILLA_FIJA } from './support/test-fixtures.js';
 import {
   computeAnalyticsFromIncidentes,
   normalizeBackendAnalytics,
