@@ -59,6 +59,14 @@ export const ROUTES = Object.freeze({
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:3000/api/v1';
 
+// Producción: frontend y API cuelgan del mismo dominio (app. y api.) para que la cookie de sesión SameSite=Lax viaje.
+export const PRODUCTION_HOST = 'app.lordepre.com';
+export const PRODUCTION_API_BASE_URL = 'https://api.lordepre.com/api/v1';
+
+export function resolveDefaultApiBaseUrl(hostname = globalThis.location?.hostname) {
+  return hostname === PRODUCTION_HOST ? PRODUCTION_API_BASE_URL : DEFAULT_API_BASE_URL;
+}
+
 export function normalizeApiBaseUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return DEFAULT_API_BASE_URL;
   const trimmed = rawUrl.trim();
@@ -126,7 +134,7 @@ export function getApiBaseUrl() {
     }
   }
 
-  return DEFAULT_API_BASE_URL;
+  return resolveDefaultApiBaseUrl();
 }
 
 export function setApiBaseUrl(newUrl) {
