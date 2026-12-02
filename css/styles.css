@@ -1805,18 +1805,11 @@ body.theme-light .auth-hero p {
   color: #9BA8AB;
 }
 
-.auth-hero__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  width: fit-content;
-  padding: 0.35rem 0.75rem;
-  border-radius: 999px;
-  background: rgba(6, 20, 27, 0.45);
-  border: 1px solid rgba(204, 208, 207, 0.22);
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #CCD0CF;
+.auth-hero__logo {
+  display: block;
+  width: auto;
+  height: clamp(150px, 22vw, 210px);
+  margin: 0 auto;
 }
 
 .auth-form-pane {
