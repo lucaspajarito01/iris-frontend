@@ -1638,6 +1638,93 @@ textarea.field-control {
   }
 }
 
+/* ==========================================================================
+   Animación de carga previa al login (ojo de IRIS)
+   ========================================================================== */
+@property --intro-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.intro {
+  --intro-e: clamp(160px, 30vmin, 256px);
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  perspective: 900px;
+  overflow: hidden;
+  background: #06141B;
+}
+
+.intro__eye {
+  width: var(--intro-e);
+  height: var(--intro-e);
+  animation: intro-emerge 1.5s 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.intro__name {
+  position: absolute;
+  top: calc(50% + var(--intro-e) / 2 + 1.1rem);
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: clamp(1.9rem, 6vmin, 2.9rem);
+  font-weight: 700;
+  color: var(--text-primary);
+  animation: intro-name 1.2s 1.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Una sola curva suave mueve el giro del ojo y la apertura de la pupila; el borde del agujero es difuso. */
+.intro.is-revealing {
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent var(--intro-r), #000 calc(var(--intro-r) + 36px));
+  mask-image: radial-gradient(circle at 50% 50%, transparent var(--intro-r), #000 calc(var(--intro-r) + 36px));
+  animation: intro-hole 2.2s cubic-bezier(0.65, 0, 0.2, 1) forwards;
+}
+
+.intro.is-revealing .intro__eye {
+  animation: intro-spin 2.2s cubic-bezier(0.65, 0, 0.2, 1) forwards;
+}
+
+.intro.is-revealing .intro__name {
+  animation: intro-name-out 0.7s ease-in-out forwards;
+}
+
+.intro.is-fading {
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+@keyframes intro-emerge {
+  from { opacity: 0; transform: translateZ(-700px) scale(0.6); filter: blur(12px); }
+  to   { opacity: 1; transform: translateZ(0) scale(1); filter: blur(0); }
+}
+
+@keyframes intro-name {
+  from { opacity: 0; transform: translateZ(-500px); letter-spacing: 1.1em; filter: blur(8px); }
+  to   { opacity: 1; transform: translateZ(0); letter-spacing: 0.55em; filter: blur(0); }
+}
+
+@keyframes intro-name-out {
+  from { opacity: 1; letter-spacing: 0.55em; }
+  to   { opacity: 0; letter-spacing: 0.55em; }
+}
+
+@keyframes intro-spin {
+  from { transform: rotate(0deg) scale(1); opacity: 1; }
+  80%  { opacity: 1; }
+  to   { transform: rotate(360deg) scale(1.25); opacity: 0; }
+}
+
+@keyframes intro-hole {
+  from { --intro-r: 0px; }
+  to   { --intro-r: 90vmax; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
