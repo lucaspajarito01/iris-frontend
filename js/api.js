@@ -387,18 +387,6 @@ export const irisApi = Object.freeze({
 
   usuarios: Object.freeze({
     listar: () => dataOf(apiRequest('/usuarios')),
-    crear: ({ nombre, correo, contrasena, rol = 'tecnico' }) =>
-      dataOf(
-        apiRequest('/usuarios', {
-          method: 'POST',
-          body: {
-            nombre: String(nombre || '').trim(),
-            correo: String(correo || '').trim().toLowerCase(),
-            contrasena: String(contrasena || ''),
-            rol,
-          },
-        }),
-      ),
     cambiarRol: (id, rol) =>
       dataOf(apiRequest(`/usuarios/${encodeURIComponent(id)}/rol`, { method: 'PATCH', body: { rol } })),
   }),

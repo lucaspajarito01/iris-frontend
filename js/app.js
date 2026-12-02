@@ -100,7 +100,7 @@ const VIEW_META = Object.freeze({
   },
   [ROUTES.ADMINISTRACION]: {
     heading: 'Usuarios, Roles y Áreas Tecnológicas',
-    subtitle: 'Asignación de interfaces por rol, creación de cuentas técnicas y registro de áreas',
+    subtitle: 'Asignación de roles de usuario y administrador y registro de áreas tecnológicas',
     roles: ['admin'],
   },
   [ROUTES.MI_SOPORTE]: {
@@ -604,6 +604,7 @@ export async function mountActiveRoute() {
   } else if (route === ROUTES.ADMINISTRACION) {
     await renderAdminGestionView(mainView, {
       catalogos,
+      currentUser: appState.currentUser,
       onCatalogosChanged: () => ensureCatalogos({ force: true }),
     });
   } else if (route === ROUTES.DASHBOARD) {
