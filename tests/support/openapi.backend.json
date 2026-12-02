@@ -1,0 +1,4232 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "IRIS · API de incidentes y asistencia con IA",
+    "version": "1.0.0",
+    "description": "Borrador del contrato de la API (INC-13). Cada operación indica en `x-estado` si ya está **implementada** o **pendiente**, y en `x-tarea` qué tarea la construye.\n\n- Respuesta de éxito: `{ ok: true, data }`. Respuesta de error: `{ ok: false, status, message, details }`. En errores de validación, `details` es una lista de `{ campo, mensaje }`.\n- JSON en camelCase. Fechas en ISO 8601 UTC. Los identificadores en cuerpos JSON son números enteros positivos.\n- **Autenticación:** sesión por cookie httpOnly `iris_sesion` (login en `/auth/login`). Roles: `usuario` y `admin`. Los endpoints sin candado en Swagger (salud y `/auth/*`) son públicos; el resto exige sesión. Las peticiones que cambian datos deben llevar un `Origin` permitido (defensa CSRF) y el frontend debe enviar `credentials: 'include'`. Sin sesión: 401. Con sesión pero sin permiso: 403.\n- La API limita las peticiones por IP: responde 429 con `Retry-After` al superar el límite global, el de escrituras (POST, PUT y PATCH) o el del asistente, que es el más estricto, y el de intentos de acceso (`/auth/registro` y `/auth/login`) porque cada consulta gasta IA. `/health` no se limita.\n- Todo texto libre se limpia de caracteres invisibles y de control antes de validarse. Ver `docs/seguridad.md`.\n- El frontend solo conoce esta API. Express es el único que llama a n8n, Qdrant y los modelos de IA.\n- El contrato Express a n8n (Flujo 2) está en `webhooks`. Lo propuso Dev B en `docs/decisiones.md`."
+  },
+  "security": [],
+  "servers": [
+    {
+      "url": "http://localhost:3000/api/v1",
+      "description": "Desarrollo local"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Salud",
+      "description": "Estado del servicio."
+    },
+    {
+      "name": "Autenticación",
+      "description": "Registro, login y sesión. Roles: `usuario` (registro público) y `admin` (se crea con `npm run seed:admin` o lo asigna otro admin en `/usuarios/{id}/rol`)."
+    },
+    {
+      "name": "Catálogos",
+      "description": "Datos de referencia para formularios y filtros."
+    },
+    {
+      "name": "Incidentes",
+      "description": "RF01. Registro, consulta y cambio de estado."
+    },
+    {
+      "name": "Artículos",
+      "description": "RF02. Base de conocimiento. Solo un artículo activo y verificado es fuente válida."
+    },
+    {
+      "name": "Indexación",
+      "description": "RF03. Disparan el Flujo 1 de n8n (embeddings en Qdrant)."
+    },
+    {
+      "name": "Asistencia",
+      "description": "RF04 y RF05. Búsqueda semántica y respuesta RAG."
+    },
+    {
+      "name": "Historial",
+      "description": "RF08. Consultas de un incidente y calificación de respuestas."
+    },
+    {
+      "name": "Analítica",
+      "description": "RF06 y RF07. Indicadores calculados con SQL. Los implementa Dev C."
+    },
+    {
+      "name": "Usuarios",
+      "description": "Gestión de cuentas. Solo el administrador. Las cuentas nuevas se crean con `/auth/registro`."
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Salud"
+        ],
+        "summary": "Estado del servicio y de la base de datos",
+        "x-estado": "implementado",
+        "x-tarea": "INC-06",
+        "responses": {
+          "200": {
+            "description": "Servicio operativo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Salud"
+                    }
+                  }
+                },
+                "examples": {
+                  "ok": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "servicio": "iris-backend",
+                        "estado": "operativo",
+                        "baseDatos": "conectada",
+                        "fecha": "2026-11-27T17:52:40.000Z"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServicioNoDisponible"
+          }
+        },
+        "operationId": "obtenerSalud"
+      }
+    },
+    "/catalogos": {
+      "get": {
+        "tags": [
+          "Catálogos"
+        ],
+        "summary": "Categorías, estados, prioridades y usuarios activos",
+        "description": "No expone el correo de los usuarios.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-08",
+        "responses": {
+          "200": {
+            "description": "Catálogos completos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Catalogos"
+                    }
+                  }
+                },
+                "examples": {
+                  "exito": {
+                    "summary": "Respuesta exitosa",
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "categorias": [
+                          {
+                            "id": 1,
+                            "nombre": "Software"
+                          },
+                          {
+                            "id": 2,
+                            "nombre": "Hardware"
+                          },
+                          {
+                            "id": 3,
+                            "nombre": "Conectividad"
+                          },
+                          {
+                            "id": 4,
+                            "nombre": "Aplicaciones"
+                          },
+                          {
+                            "id": 5,
+                            "nombre": "Servicios y accesos"
+                          }
+                        ],
+                        "estados": [
+                          {
+                            "id": 1,
+                            "nombre": "Abierto"
+                          },
+                          {
+                            "id": 2,
+                            "nombre": "En progreso"
+                          },
+                          {
+                            "id": 3,
+                            "nombre": "Resuelto"
+                          },
+                          {
+                            "id": 4,
+                            "nombre": "Cerrado"
+                          }
+                        ],
+                        "prioridades": [
+                          {
+                            "id": 1,
+                            "nombre": "Baja",
+                            "nivel": 1
+                          },
+                          {
+                            "id": 2,
+                            "nombre": "Media",
+                            "nivel": 2
+                          },
+                          {
+                            "id": 3,
+                            "nombre": "Alta",
+                            "nivel": 3
+                          },
+                          {
+                            "id": 4,
+                            "nombre": "Crítica",
+                            "nivel": 4
+                          }
+                        ],
+                        "usuarios": [
+                          {
+                            "id": 4,
+                            "nombre": "Responsable de ejemplo",
+                            "rol": "tecnico"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "obtenerCatalogos",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/catalogos/categorias": {
+      "post": {
+        "tags": [
+          "Catálogos"
+        ],
+        "summary": "Crear una categoría (solo admin)",
+        "description": "El nombre se recorta, no puede estar vacío ni superar 60 caracteres, y no puede repetirse: la comparación ignora mayúsculas y acentos. Un `usuario` recibe 403.",
+        "x-estado": "implementado",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoriaNueva"
+              },
+              "examples": {
+                "ejemplo": {
+                  "value": {
+                    "nombre": "Seguridad"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Categoría creada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Referencia"
+                    }
+                  }
+                },
+                "examples": {
+                  "creada": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "id": 6,
+                        "nombre": "Seguridad"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "description": "Ya existe una categoría con ese nombre.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ejemplo": {
+                    "value": {
+                      "ok": false,
+                      "status": 409,
+                      "message": "Ya existe una categoría con ese nombre.",
+                      "details": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "crearCategoria",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/incidentes": {
+      "post": {
+        "tags": [
+          "Incidentes"
+        ],
+        "summary": "Registrar un incidente",
+        "description": "Nace en estado **Abierto**. La fecha de creación la asigna el servidor y se ignora cualquier valor enviado. El usuario responsable debe estar activo.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-08",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncidenteNuevo"
+              },
+              "examples": {
+                "ejemplo": {
+                  "value": {
+                    "titulo": "Sin internet en recepción",
+                    "descripcion": "La red cae cada hora.",
+                    "categoriaId": 3,
+                    "prioridadId": 3,
+                    "usuarioId": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Incidente creado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Incidente"
+                    }
+                  }
+                },
+                "examples": {
+                  "creado": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "id": 1,
+                        "titulo": "Sin internet en recepción",
+                        "descripcion": "La red cae cada hora.",
+                        "categoria": {
+                          "id": 3,
+                          "nombre": "Conectividad"
+                        },
+                        "prioridad": {
+                          "id": 3,
+                          "nombre": "Alta"
+                        },
+                        "estado": {
+                          "id": 1,
+                          "nombre": "Abierto"
+                        },
+                        "responsable": {
+                          "id": 1,
+                          "nombre": "Ana Pérez"
+                        },
+                        "fechaCreacion": "2026-11-27T17:52:40.000Z",
+                        "fechaResolucion": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "crearIncidente",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Incidentes"
+        ],
+        "summary": "Listar incidentes con filtros",
+        "description": "Solo incidentes activos, del más reciente al más antiguo. Las fechas son inclusivas y usan `AAAA-MM-DD`. Un usuario solo accede a lo que creó; lo ajeno responde 404. El administrador accede a todo.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FiltroCategoria"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroPrioridad"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroEstado"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroDesde"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroHasta"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de incidentes (vacía si nada coincide).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Incidente"
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "exito": {
+                    "summary": "Respuesta exitosa",
+                    "value": {
+                      "ok": true,
+                      "data": [
+                        {
+                          "id": 42,
+                          "titulo": "VPN no conecta",
+                          "descripcion": "El usuario no logra establecer la conexión VPN y aparece un error de autenticación.",
+                          "categoria": {
+                            "id": 3,
+                            "nombre": "Conectividad"
+                          },
+                          "prioridad": {
+                            "id": 3,
+                            "nombre": "Alta"
+                          },
+                          "estado": {
+                            "id": 2,
+                            "nombre": "En progreso"
+                          },
+                          "responsable": {
+                            "id": 4,
+                            "nombre": "Responsable de ejemplo"
+                          },
+                          "fechaCreacion": "2026-11-27T14:05:00.000Z",
+                          "fechaResolucion": null
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "listarIncidentes",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/incidentes/{id}": {
+      "get": {
+        "tags": [
+          "Incidentes"
+        ],
+        "summary": "Detalle de un incidente",
+        "x-estado": "implementado",
+        "x-tarea": "INC-08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IncidenteId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Incidente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Incidente"
+                    }
+                  }
+                },
+                "examples": {
+                  "exito": {
+                    "summary": "Respuesta exitosa",
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "id": 42,
+                        "titulo": "VPN no conecta",
+                        "descripcion": "El usuario no logra establecer la conexión VPN y aparece un error de autenticación.",
+                        "categoria": {
+                          "id": 3,
+                          "nombre": "Conectividad"
+                        },
+                        "prioridad": {
+                          "id": 3,
+                          "nombre": "Alta"
+                        },
+                        "estado": {
+                          "id": 2,
+                          "nombre": "En progreso"
+                        },
+                        "responsable": {
+                          "id": 4,
+                          "nombre": "Responsable de ejemplo"
+                        },
+                        "fechaCreacion": "2026-11-27T14:05:00.000Z",
+                        "fechaResolucion": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "obtenerIncidente",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "description": "Un usuario solo accede a lo que creó; lo ajeno responde 404. El administrador accede a todo."
+      }
+    },
+    "/incidentes/{id}/estado": {
+      "patch": {
+        "tags": [
+          "Incidentes"
+        ],
+        "summary": "Cambiar el estado de un incidente",
+        "description": "Cualquier transición entre los cuatro estados está permitida.\n- A **Resuelto**: asigna `fechaResolucion` (mayor o igual a la de creación) solo si estaba vacía.\n- A **Cerrado**: conserva la `fechaResolucion` que tenga.\n- A **Abierto** o **En progreso**: borra la `fechaResolucion` (reapertura). Un usuario solo accede a lo que creó; lo ajeno responde 404. El administrador accede a todo.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IncidenteId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioEstado"
+              },
+              "examples": {
+                "ejemplo": {
+                  "value": {
+                    "estadoId": 3
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Incidente actualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Incidente"
+                    }
+                  }
+                },
+                "examples": {
+                  "resuelto": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "id": 1,
+                        "titulo": "Sin internet en recepción",
+                        "descripcion": "La red cae cada hora.",
+                        "categoria": {
+                          "id": 3,
+                          "nombre": "Conectividad"
+                        },
+                        "prioridad": {
+                          "id": 3,
+                          "nombre": "Alta"
+                        },
+                        "estado": {
+                          "id": 3,
+                          "nombre": "Resuelto"
+                        },
+                        "responsable": {
+                          "id": 1,
+                          "nombre": "Ana Pérez"
+                        },
+                        "fechaCreacion": "2026-11-27T17:52:40.000Z",
+                        "fechaResolucion": "2026-11-27T19:10:00.000Z"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "cambiarEstadoIncidente",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/incidentes/{id}/prioridad": {
+      "patch": {
+        "tags": [
+          "Incidentes"
+        ],
+        "summary": "Cambiar la prioridad de un incidente (solo admin)",
+        "description": "Solo el administrador puede cambiar la prioridad. Un `usuario` recibe 403, incluso en un incidente propio. No modifica el estado ni la fecha de resolución.",
+        "x-estado": "implementado",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IncidenteId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioPrioridad"
+              },
+              "examples": {
+                "ejemplo": {
+                  "value": {
+                    "prioridadId": 4
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Incidente actualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Incidente"
+                    }
+                  }
+                },
+                "examples": {
+                  "critica": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "id": 1,
+                        "titulo": "Sin internet en recepción",
+                        "descripcion": "La red cae cada hora.",
+                        "categoria": {
+                          "id": 3,
+                          "nombre": "Conectividad"
+                        },
+                        "prioridad": {
+                          "id": 4,
+                          "nombre": "Crítica"
+                        },
+                        "estado": {
+                          "id": 1,
+                          "nombre": "Abierto"
+                        },
+                        "responsable": {
+                          "id": 1,
+                          "nombre": "Ana Pérez"
+                        },
+                        "fechaCreacion": "2026-11-27T17:52:40.000Z",
+                        "fechaResolucion": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "cambiarPrioridadIncidente",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/articulos": {
+      "get": {
+        "tags": [
+          "Artículos"
+        ],
+        "summary": "Listar artículos de conocimiento",
+        "description": "Un usuario solo ve los artículos activos y verificados; el administrador ve todos y puede filtrar. Devuelve todos por defecto. Las **fuentes válidas** son `?activo=true&verificado=true`, que es lo que consume el Flujo 1.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FiltroActivo"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroVerificado"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroCategoria"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de artículos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Articulo"
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "fuentesValidas": {
+                    "value": {
+                      "ok": true,
+                      "data": [
+                        {
+                          "id": 7,
+                          "titulo": "Wifi sin conexión",
+                          "problema": "El equipo no obtiene red inalámbrica.",
+                          "sintomas": "Sin icono de red, sin IP.",
+                          "causa": "Adaptador deshabilitado o controlador corrupto.",
+                          "solucion": "Reiniciar el adaptador y reinstalar el controlador.",
+                          "categoria": {
+                            "id": 3,
+                            "nombre": "Conectividad"
+                          },
+                          "activo": true,
+                          "verificado": true,
+                          "fechaCreacion": "2026-11-20T15:00:00.000Z",
+                          "fechaActualizacion": "2026-11-21T09:30:00.000Z"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "listarArticulos",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Artículos"
+        ],
+        "summary": "Crear un artículo",
+        "description": "Cualquier persona con sesión puede proponer un artículo: nace sin verificar y no es fuente del asistente hasta que un administrador lo verifica. Nace **activo y sin verificar**: los campos `activo` y `verificado` que envíe el cliente se ignoran. No es fuente válida hasta que se verifique con `PATCH /articulos/{id}/estado`. Al verificarlo, Express sincroniza ese artículo con el Flujo 1 en segundo plano; si n8n falla, el artículo queda guardado y la falla se registra.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-15",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArticuloNuevo"
+              },
+              "examples": {
+                "ejemplo": {
+                  "value": {
+                    "titulo": "Impresora sin conexión",
+                    "problema": "La impresora de red no responde.",
+                    "sintomas": "Los trabajos quedan en cola.",
+                    "causa": "Dirección IP cambiada por DHCP.",
+                    "solucion": "Asignar una IP fija a la impresora.",
+                    "categoriaId": 2
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Artículo creado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Articulo"
+                    }
+                  }
+                },
+                "examples": {
+                  "creado": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "id": 28,
+                        "titulo": "Impresora sin conexión",
+                        "problema": "La impresora de red no responde.",
+                        "sintomas": "Los trabajos quedan en cola.",
+                        "causa": "Dirección IP cambiada por DHCP.",
+                        "solucion": "Asignar una IP fija a la impresora.",
+                        "categoria": {
+                          "id": 2,
+                          "nombre": "Hardware"
+                        },
+                        "activo": true,
+                        "verificado": false,
+                        "fechaCreacion": "2026-11-28T15:00:00.000Z",
+                        "fechaActualizacion": "2026-11-28T15:00:00.000Z"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "crearArticulo",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/articulos/indexables": {
+      "get": {
+        "tags": [
+          "Artículos"
+        ],
+        "summary": "Artículos activos y verificados",
+        "description": "Solo administrador. Fuentes válidas: artículos **activos y verificados**. Es el conjunto que el Flujo 1 de n8n indexa en Qdrant. Equivale a `GET /articulos?activo=true&verificado=true`.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-15",
+        "responses": {
+          "200": {
+            "description": "Artículos indexables.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Articulo"
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "exito": {
+                    "summary": "Respuesta exitosa",
+                    "value": {
+                      "ok": true,
+                      "data": [
+                        {
+                          "id": 1,
+                          "titulo": "VPN no conecta por credenciales vencidas",
+                          "problema": "La VPN corporativa rechaza la conexión.",
+                          "sintomas": "Aparece un error de autenticación al conectar.",
+                          "causa": "La contraseña del usuario venció.",
+                          "solucion": "Restablecer la contraseña y volver a iniciar sesión en el cliente VPN.",
+                          "categoria": {
+                            "id": 3,
+                            "nombre": "Conectividad"
+                          },
+                          "activo": true,
+                          "verificado": true,
+                          "fechaCreacion": "2026-11-26T10:00:00.000Z",
+                          "fechaActualizacion": "2026-11-26T10:00:00.000Z"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "listarArticulosIndexables",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/articulos/indexar": {
+      "post": {
+        "tags": [
+          "Indexación"
+        ],
+        "summary": "Indexar todos los artículos indexables (Flujo 1)",
+        "description": "Solo administrador. Express dispara el Flujo 1 en n8n con el secreto compartido y un timeout. Es idempotente: volver a ejecutarlo no duplica vectores. Si n8n falla, expira o devuelve un resumen inválido: 502 o 504 con un mensaje seguro. La URL del webhook sale de `N8N_INDEXAR_URL` o, si falta, se deduce de `N8N_WEBHOOK_URL`.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-23",
+        "responses": {
+          "200": {
+            "description": "Resumen de la indexación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ResumenIndexacion"
+                    }
+                  }
+                },
+                "examples": {
+                  "exito": {
+                    "summary": "Respuesta exitosa",
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "total": 25,
+                        "indexados": 25,
+                        "errores": 0,
+                        "retirados": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          },
+          "502": {
+            "$ref": "#/components/responses/ServicioExternoFallido"
+          },
+          "504": {
+            "$ref": "#/components/responses/ServicioExternoLento"
+          }
+        },
+        "operationId": "indexarArticulos",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/articulos/{id}": {
+      "get": {
+        "tags": [
+          "Artículos"
+        ],
+        "summary": "Detalle de un artículo",
+        "x-estado": "implementado",
+        "x-tarea": "INC-15",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ArticuloId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artículo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Articulo"
+                    }
+                  }
+                },
+                "examples": {
+                  "exito": {
+                    "summary": "Respuesta exitosa",
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "id": 1,
+                        "titulo": "VPN no conecta por credenciales vencidas",
+                        "problema": "La VPN corporativa rechaza la conexión.",
+                        "sintomas": "Aparece un error de autenticación al conectar.",
+                        "causa": "La contraseña del usuario venció.",
+                        "solucion": "Restablecer la contraseña y volver a iniciar sesión en el cliente VPN.",
+                        "categoria": {
+                          "id": 3,
+                          "nombre": "Conectividad"
+                        },
+                        "activo": true,
+                        "verificado": true,
+                        "fechaCreacion": "2026-11-26T10:00:00.000Z",
+                        "fechaActualizacion": "2026-11-26T10:00:00.000Z"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "obtenerArticulo",
+        "description": "Incluye artículos desactivados, para poder consultarlos y reactivarlos.",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Artículos"
+        ],
+        "summary": "Editar un artículo",
+        "description": "Solo administrador. Reemplaza el contenido completo (se envían todos los campos). **Quita la verificación**: `verificado` pasa a `false`, porque lo que un experto verificó ya no es el texto vigente, y el artículo deja de ser fuente válida hasta que se verifique de nuevo con `PATCH /articulos/{id}/estado`. No cambia `activo`. Si estaba indexado, su vector se retira de Qdrant (Flujo 1) porque pierde la verificación; se vuelve a indexar al verificarlo de nuevo.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-15",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ArticuloId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArticuloNuevo"
+              },
+              "examples": {
+                "ejemplo": {
+                  "value": {
+                    "titulo": "Impresora sin conexión",
+                    "problema": "La impresora de red no responde.",
+                    "sintomas": "Los trabajos quedan en cola.",
+                    "causa": "Dirección IP cambiada por DHCP.",
+                    "solucion": "Asignar una IP fija a la impresora.",
+                    "categoriaId": 2
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Artículo actualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Articulo"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "editarArticulo",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/articulos/{id}/estado": {
+      "patch": {
+        "tags": [
+          "Artículos"
+        ],
+        "summary": "Activar, desactivar o verificar un artículo",
+        "description": "Solo administrador. Cambia `activo` y `verificado` de forma independiente; basta enviar uno. Solo es fuente válida un artículo activo **y** verificado. Un artículo desactivado deja de usarse como fuente pero sigue consultable. Si el artículo estaba o queda indexable, Express sincroniza ese artículo con el Flujo 1 en segundo plano: lo indexa o retira su vector de Qdrant. Para volver a ser fuente tras una edición hay que verificarlo de nuevo. Los valores deben ser booleanos JSON (`true` o `false`).",
+        "x-estado": "implementado",
+        "x-tarea": "INC-15",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ArticuloId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioEstadoArticulo"
+              },
+              "examples": {
+                "desactivar": {
+                  "value": {
+                    "activo": false
+                  }
+                },
+                "verificar": {
+                  "value": {
+                    "verificado": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Artículo actualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Articulo"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "cambiarEstadoArticulo",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/articulos/{id}/reindexar": {
+      "post": {
+        "tags": [
+          "Indexación"
+        ],
+        "summary": "Reindexar un artículo",
+        "description": "Solo administrador. Sincroniza solo ese artículo con el Flujo 1 (`articuloId`). Solo si el artículo es activo y verificado; si no, 409. Si n8n informa `errores > 0` para este artículo, 502.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-23",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ArticuloId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artículo reindexado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ResumenIndexacion"
+                    }
+                  }
+                },
+                "examples": {
+                  "exito": {
+                    "summary": "Respuesta exitosa",
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "total": 25,
+                        "indexados": 25,
+                        "errores": 0,
+                        "retirados": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "409": {
+            "description": "El artículo no es activo y verificado, así que no es indexable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          },
+          "502": {
+            "$ref": "#/components/responses/ServicioExternoFallido"
+          },
+          "504": {
+            "$ref": "#/components/responses/ServicioExternoLento"
+          }
+        },
+        "operationId": "reindexarArticulo",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/incidentes/{id}/asistencia": {
+      "post": {
+        "tags": [
+          "Asistencia"
+        ],
+        "summary": "Pedir orientación técnica al asistente",
+        "description": "Flujo: valida la descripción, crea la consulta en **Pendiente**, llama a n8n (Flujo 2) con el secreto y un timeout, **revalida cada fuente en MySQL** (existe, está activa y verificada, y supera el umbral) y guarda la respuesta y sus fuentes en una transacción.\n- Descripción vacía tras recortar, ausente o de más de 2000 caracteres: 400, sin crear consulta ni llamar a n8n. Incidente inexistente o desactivado: 404, también sin efectos.\n- Si ninguna fuente es válida, o n8n responde `SIN_RESULTADOS`: 200 con estado `Sin resultados`, sin solución. Nunca se entrega una solución sin respaldo.\n- Fuentes: sin duplicados, de mayor a menor similitud y como máximo `TOP_K`.\n- Si n8n falla, expira o rompe el contrato: la consulta queda en `Error` y se responde 502 o 504 con un mensaje fijo y seguro (`details.consultaId` indica la consulta guardada).\n- Tiene su propio límite por IP (5 por minuto por defecto, `RATE_LIMIT_ASISTENCIA_MAX`), además de los límites global y de escrituras. Al superarlo: 429, sin crear consulta ni llamar a n8n.\n- La descripción se limpia de caracteres invisibles y de control, y viaja a n8n como dato junto a `topK` y `umbral`, que fija el servidor. Un usuario solo accede a lo que creó; lo ajeno responde 404. El administrador accede a todo.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-17 · INC-19",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IncidenteId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudAsistencia"
+              },
+              "examples": {
+                "ejemplo": {
+                  "value": {
+                    "descripcion": "La red wifi se cae cada hora en recepción."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Consulta resuelta: `Respondida` o `Sin resultados`. Nunca queda en Pendiente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RespuestaAsistencia"
+                    }
+                  }
+                },
+                "examples": {
+                  "respondida": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "consultaId": 12,
+                        "respuestaId": 9,
+                        "estado": "Respondida",
+                        "solucion": "Reinicia el adaptador de red y reinstala el controlador [1].",
+                        "pasos": [
+                          "Abre el Administrador de dispositivos.",
+                          "Deshabilita y habilita el adaptador.",
+                          "Reinstala el controlador si persiste."
+                        ],
+                        "fuentes": [
+                          {
+                            "articuloId": 7,
+                            "titulo": "Wifi sin conexión",
+                            "similitud": 0.82
+                          }
+                        ],
+                        "mensaje": "Orientación generada a partir de 1 artículo verificado."
+                      }
+                    }
+                  },
+                  "sinResultados": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "consultaId": 13,
+                        "respuestaId": null,
+                        "estado": "Sin resultados",
+                        "solucion": null,
+                        "pasos": [],
+                        "fuentes": [],
+                        "mensaje": "No hay información suficiente en la base de conocimiento para este incidente."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          },
+          "502": {
+            "$ref": "#/components/responses/ServicioExternoFallido"
+          },
+          "504": {
+            "$ref": "#/components/responses/ServicioExternoLento"
+          }
+        },
+        "operationId": "pedirAsistencia",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/incidentes/{id}/consultas": {
+      "get": {
+        "tags": [
+          "Historial"
+        ],
+        "summary": "Historial de asistencias de un incidente",
+        "description": "Historial de asistencias del incidente, de la más reciente a la más antigua. Incluye las consultas en cualquier estado: la respuesta (con sus fuentes y su calificación) solo existe en las `Respondida`, y en las demás `respuesta` es `null`. Las fuentes se muestran como se usaron en su momento, aunque el artículo se haya desactivado después. Un usuario solo accede a lo que creó; lo ajeno responde 404. El administrador accede a todo.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-25",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IncidenteId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historial (vacío si no hay consultas).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Consulta"
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "historial": {
+                    "value": {
+                      "ok": true,
+                      "data": [
+                        {
+                          "id": 12,
+                          "descripcion": "La red wifi se cae cada hora en recepción.",
+                          "estado": "Respondida",
+                          "mensajeError": null,
+                          "fechaCreacion": "2026-11-28T15:00:00.000Z",
+                          "fechaRespuesta": "2026-11-28T15:00:04.000Z",
+                          "respuesta": {
+                            "id": 9,
+                            "solucion": "Reinicia el adaptador de red y reinstala el controlador [1].",
+                            "pasos": [
+                              "Abre el Administrador de dispositivos.",
+                              "Reinstala el controlador."
+                            ],
+                            "mensaje": "Orientación generada.",
+                            "fuentes": [
+                              {
+                                "articuloId": 7,
+                                "titulo": "Wifi sin conexión",
+                                "similitud": 0.82
+                              }
+                            ],
+                            "calificacion": {
+                              "puntuacion": 5,
+                              "comentario": "Resolvió el problema.",
+                              "fechaCreacion": "2026-11-28T15:10:00.000Z"
+                            }
+                          }
+                        },
+                        {
+                          "id": 11,
+                          "descripcion": "Impresora sin red",
+                          "estado": "Error",
+                          "mensajeError": "El asistente no respondió a tiempo.",
+                          "fechaCreacion": "2026-11-28T14:00:00.000Z",
+                          "fechaRespuesta": "2026-11-28T14:00:30.000Z",
+                          "respuesta": null
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "listarConsultasDeIncidente",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/respuestas/{id}/calificacion": {
+      "post": {
+        "tags": [
+          "Historial"
+        ],
+        "summary": "Calificar una respuesta del asistente",
+        "description": "Califica una respuesta del asistente de 1 a 5, con comentario opcional (máximo 500 caracteres, se limpia de caracteres invisibles). Una calificación por respuesta: la primera devuelve **201** y las siguientes la **reemplazan** (200), con la fecha de la calificación vigente. La puntuación debe ser un número JSON entero (`\"4\"` se rechaza). El identificador es el de la respuesta (`respuestaId` que devuelve el asistente, o `respuesta.id` del historial), no el de la consulta. Un usuario solo accede a lo que creó; lo ajeno responde 404. El administrador accede a todo.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-25",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RespuestaId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalificacionNueva"
+              },
+              "examples": {
+                "ejemplo": {
+                  "value": {
+                    "puntuacion": 5,
+                    "comentario": "Resolvió el problema."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Calificación reemplazada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Calificacion"
+                    }
+                  }
+                },
+                "examples": {
+                  "reemplazada": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "puntuacion": 4,
+                        "comentario": null,
+                        "fechaCreacion": "2026-11-28T15:20:00.000Z"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Calificación registrada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Calificacion"
+                    }
+                  }
+                },
+                "examples": {
+                  "creada": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "puntuacion": 5,
+                        "comentario": "Resolvió el problema.",
+                        "fechaCreacion": "2026-11-28T15:10:00.000Z"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "calificarRespuesta",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/analitica/resumen": {
+      "get": {
+        "tags": [
+          "Analítica"
+        ],
+        "summary": "Resumen general",
+        "description": "Total de incidentes del periodo, tasa de resolución, tiempo promedio y categoría más recurrente. Calculado con SQL real, nunca con IA.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-16",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FiltroDesde"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroHasta"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroCategoria"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroPrioridad"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Indicador calculado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IndicadorAnalitico"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "": "#/components/responses/NoAutenticado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "obtenerResumenAnalitico",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/analitica/por-categoria": {
+      "get": {
+        "tags": [
+          "Analítica"
+        ],
+        "summary": "Incidentes por categoría",
+        "description": "Frecuencia y porcentaje por categoría. Calculado con SQL real, nunca con IA.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-16",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FiltroDesde"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroHasta"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroCategoria"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroPrioridad"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Indicador calculado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IndicadorAnalitico"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "": "#/components/responses/NoAutenticado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "obtenerIncidentesPorCategoria",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/analitica/tendencia": {
+      "get": {
+        "tags": [
+          "Analítica"
+        ],
+        "summary": "Tendencia de incidentes",
+        "description": "Evolución diaria o semanal ISO (lunes como primer día). Calculado con SQL real, nunca con IA.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-16",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FiltroDesde"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroHasta"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroCategoria"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroPrioridad"
+          },
+          {
+            "name": "granularidad",
+            "in": "query",
+            "description": "Agrupación temporal (`semanal` por defecto o `diaria`).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "semanal",
+                "diaria"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Indicador calculado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IndicadorAnalitico"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "": "#/components/responses/NoAutenticado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "obtenerTendencia",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/analitica/tasa-resolucion": {
+      "get": {
+        "tags": [
+          "Analítica"
+        ],
+        "summary": "Tasa de resolución",
+        "description": "Incidentes resueltos y cerrados sobre el total. Calculado con SQL real, nunca con IA.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-16",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FiltroDesde"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroHasta"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroCategoria"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroPrioridad"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Indicador calculado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IndicadorAnalitico"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "": "#/components/responses/NoAutenticado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "obtenerTasaResolucion",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/analitica/tiempo-promedio": {
+      "get": {
+        "tags": [
+          "Analítica"
+        ],
+        "summary": "Tiempo promedio de resolución por categoría",
+        "description": "Solo incidentes resueltos con `fechaResolucion`. Calculado con SQL real, nunca con IA.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-16",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FiltroDesde"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroHasta"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroCategoria"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroPrioridad"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Indicador calculado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IndicadorAnalitico"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "": "#/components/responses/NoAutenticado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "obtenerTiempoPromedio",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/analitica/por-prioridad": {
+      "get": {
+        "tags": [
+          "Analítica"
+        ],
+        "summary": "Incidentes por prioridad",
+        "description": "Distribución por prioridad. Calculado con SQL real, nunca con IA.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-16",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FiltroDesde"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroHasta"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroCategoria"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroPrioridad"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Indicador calculado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IndicadorAnalitico"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "": "#/components/responses/NoAutenticado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "obtenerIncidentesPorPrioridad",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/analitica/categoria-recurrente": {
+      "get": {
+        "tags": [
+          "Analítica"
+        ],
+        "summary": "Categoría más recurrente",
+        "description": "Categoría con más incidentes en el periodo. Calculado con SQL real, nunca con IA.",
+        "x-estado": "implementado",
+        "x-tarea": "INC-16",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FiltroDesde"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroHasta"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroCategoria"
+          },
+          {
+            "$ref": "#/components/parameters/FiltroPrioridad"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Indicador calculado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IndicadorAnalitico"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "": "#/components/responses/NoAutenticado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        },
+        "operationId": "obtenerCategoriaRecurrente",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/auth/registro": {
+      "post": {
+        "tags": [
+          "Autenticación"
+        ],
+        "summary": "Crear una cuenta",
+        "description": "Crea siempre una cuenta con rol `usuario` y abre sesión (cookie `iris_sesion`). El rol no se puede elegir desde la API.",
+        "operationId": "registrarse",
+        "security": [],
+        "x-estado": "implementado",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registro"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cuenta creada y sesión abierta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Sesion"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "description": "Ya existe una cuenta con ese correo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ejemplo": {
+                    "value": {
+                      "ok": false,
+                      "status": 409,
+                      "message": "Ya existe una cuenta con ese correo.",
+                      "details": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Autenticación"
+        ],
+        "summary": "Iniciar sesión",
+        "description": "Responde igual ante un correo inexistente, una contraseña errónea o una cuenta desactivada, para no revelar qué correos existen. Tiene un límite de intentos propio.",
+        "operationId": "iniciarSesion",
+        "security": [],
+        "x-estado": "implementado",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credenciales"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sesión abierta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Sesion"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "description": "Correo o contraseña incorrectos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ejemplo": {
+                    "value": {
+                      "ok": false,
+                      "status": 401,
+                      "message": "El correo o la contraseña no son correctos.",
+                      "details": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Autenticación"
+        ],
+        "summary": "Cerrar sesión",
+        "description": "Borra la cookie de sesión.",
+        "operationId": "cerrarSesion",
+        "security": [],
+        "x-estado": "implementado",
+        "responses": {
+          "200": {
+            "description": "Sesión cerrada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        }
+      }
+    },
+    "/auth/yo": {
+      "get": {
+        "tags": [
+          "Autenticación"
+        ],
+        "summary": "Persona autenticada",
+        "description": "Sirve para que el frontend sepa quién es y qué rol tiene al cargar.",
+        "operationId": "obtenerSesion",
+        "x-estado": "implementado",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Datos de la sesión.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Sesion"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Autenticación"
+        ],
+        "summary": "Editar el perfil y cambiar la contraseña",
+        "description": "Cualquier persona autenticada edita su nombre y su correo (se normaliza igual que en el registro). Si envía `nuevaContrasena`, debe enviar también `contrasenaActual`; si no coincide, responde 400 con el campo `contrasenaActual`. La nueva contraseña sigue las reglas del registro: mínimo 8 caracteres y máximo 72 bytes. Sin `nuevaContrasena` la contraseña no cambia. El rol no se puede cambiar desde aquí. Comparte el límite de intentos de acceso porque comprueba la contraseña actual.",
+        "operationId": "actualizarPerfil",
+        "x-estado": "implementado",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PerfilNuevo"
+              },
+              "examples": {
+                "datos": {
+                  "summary": "Solo nombre y correo",
+                  "value": {
+                    "nombre": "Ana Pérez",
+                    "correo": "ana@iris.test"
+                  }
+                },
+                "contrasena": {
+                  "summary": "Con cambio de contraseña",
+                  "value": {
+                    "nombre": "Ana Pérez",
+                    "correo": "ana@iris.test",
+                    "contrasenaActual": "una-clave-segura-1",
+                    "nuevaContrasena": "otra-clave-segura-2"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Perfil actualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Sesion"
+                    }
+                  }
+                },
+                "examples": {
+                  "ejemplo": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "id": 7,
+                        "nombre": "Ana Pérez",
+                        "correo": "ana@iris.test",
+                        "rol": "usuario"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos o contraseña actual incorrecta. `details` indica cada campo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "contrasenaActual": {
+                    "value": {
+                      "ok": false,
+                      "status": 400,
+                      "message": "Los datos enviados no son válidos.",
+                      "details": [
+                        {
+                          "campo": "contrasenaActual",
+                          "mensaje": "La contraseña actual no es correcta."
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "409": {
+            "description": "Ya existe otra cuenta con ese correo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ejemplo": {
+                    "value": {
+                      "ok": false,
+                      "status": 409,
+                      "message": "Ya existe una cuenta con ese correo.",
+                      "details": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        }
+      }
+    },
+    "/usuarios": {
+      "get": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Listar todas las cuentas (solo admin)",
+        "description": "Incluye las cuentas inactivas y las de personal. Nunca devuelve la contraseña ni su hash. Un `usuario` recibe 403.",
+        "operationId": "listarUsuarios",
+        "x-estado": "implementado",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de cuentas ordenada por id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UsuarioAdmin"
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "ejemplo": {
+                    "value": {
+                      "ok": true,
+                      "data": [
+                        {
+                          "id": 7,
+                          "nombre": "Luz Rey",
+                          "correo": "luz@iris.test",
+                          "rol": "admin",
+                          "activo": true
+                        },
+                        {
+                          "id": 8,
+                          "nombre": "Beto Inactivo",
+                          "correo": "beto@iris.test",
+                          "rol": "usuario",
+                          "activo": false
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        }
+      }
+    },
+    "/usuarios/{id}/rol": {
+      "patch": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Cambiar el rol de una cuenta (solo admin)",
+        "description": "Asigna `usuario` o `admin`. Un admin no puede cambiar su propio rol (409), para que el sistema nunca se quede sin administradores. Un `usuario` recibe 403.",
+        "operationId": "cambiarRolUsuario",
+        "x-estado": "implementado",
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/UsuarioId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioRol"
+              },
+              "examples": {
+                "ejemplo": {
+                  "value": {
+                    "rol": "admin"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cuenta actualizada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/UsuarioAdmin"
+                    }
+                  }
+                },
+                "examples": {
+                  "ejemplo": {
+                    "value": {
+                      "ok": true,
+                      "data": {
+                        "id": 7,
+                        "nombre": "Luz Rey",
+                        "correo": "luz@iris.test",
+                        "rol": "admin",
+                        "activo": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorValidacion"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/Prohibido"
+          },
+          "404": {
+            "description": "El usuario no existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ejemplo": {
+                    "value": {
+                      "ok": false,
+                      "status": 404,
+                      "message": "El usuario no existe.",
+                      "details": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El admin intentó cambiar su propio rol.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "ejemplo": {
+                    "value": {
+                      "ok": false,
+                      "status": 409,
+                      "message": "No puedes cambiar tu propio rol.",
+                      "details": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/DemasiadasPeticiones"
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "asistenciaN8n": {
+      "post": {
+        "tags": [
+          "Asistencia"
+        ],
+        "summary": "Contrato Express a n8n (Flujo 2)",
+        "description": "No es parte de la API pública: lo llama solo Express, nunca el frontend. Propuesta de Dev B, a confirmar con Dev A (INC-37).\n- URL en `N8N_WEBHOOK_URL`, secreto en el encabezado `x-n8n-secret` (`N8N_SHARED_SECRET`), timeout en `N8N_TIMEOUT_MS`.\n- Con `SIN_RESULTADOS` o `ERROR`: `solucion` es nula, `pasos` y `fuentes` van vacíos y `mensaje` es seguro.\n- Express **no confía** en la respuesta: revalida cada fuente en MySQL y traduce `estado` a Respondida, Sin resultados o Error.",
+        "x-estado": "pendiente",
+        "x-tarea": "INC-18",
+        "security": [
+          {
+            "secretoN8n": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudN8n"
+              },
+              "examples": {
+                "ejemplo": {
+                  "value": {
+                    "consultaId": 12,
+                    "descripcion": "La red wifi se cae cada hora.",
+                    "topK": 4,
+                    "umbral": 0.6
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado del flujo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaN8n"
+                },
+                "examples": {
+                  "respondida": {
+                    "value": {
+                      "estado": "RESPONDIDA",
+                      "solucion": "Reinicia el adaptador [1].",
+                      "pasos": [
+                        "Paso 1",
+                        "Paso 2"
+                      ],
+                      "fuentes": [
+                        {
+                          "articuloId": 7,
+                          "similitud": 0.82
+                        }
+                      ],
+                      "mensaje": "Orientación generada."
+                    }
+                  },
+                  "sinResultados": {
+                    "value": {
+                      "estado": "SIN_RESULTADOS",
+                      "solucion": null,
+                      "pasos": [],
+                      "fuentes": [],
+                      "mensaje": "Sin información suficiente."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "llamarFlujoAsistenciaN8n"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "secretoN8n": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-n8n-secret",
+        "description": "Secreto compartido entre Express y n8n."
+      },
+      "sesion": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "iris_sesion",
+        "description": "Cookie httpOnly que entrega `POST /auth/registro` o `POST /auth/login`. El navegador la envía sola (con `credentials: 'include'`). Las peticiones que cambian datos también deben venir de un origen permitido (cabecera `Origin`)."
+      }
+    },
+    "parameters": {
+      "IncidenteId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identificador del incidente.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "ArticuloId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identificador del artículo.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "RespuestaId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identificador de la respuesta del asistente.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "UsuarioId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identificador del usuario.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "FiltroCategoria": {
+        "name": "categoriaId",
+        "in": "query",
+        "description": "Filtra por categoría.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "FiltroPrioridad": {
+        "name": "prioridadId",
+        "in": "query",
+        "description": "Filtra por prioridad.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "FiltroEstado": {
+        "name": "estadoId",
+        "in": "query",
+        "description": "Filtra por estado.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "FiltroDesde": {
+        "name": "desde",
+        "in": "query",
+        "description": "Fecha inicial inclusive (`AAAA-MM-DD`).",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "FiltroHasta": {
+        "name": "hasta",
+        "in": "query",
+        "description": "Fecha final inclusive (`AAAA-MM-DD`). No puede ser anterior a `desde`.",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "FiltroActivo": {
+        "name": "activo",
+        "in": "query",
+        "description": "Filtra por artículos activos o desactivados.",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "FiltroVerificado": {
+        "name": "verificado",
+        "in": "query",
+        "description": "Filtra por artículos verificados o sin verificar.",
+        "schema": {
+          "type": "boolean"
+        }
+      }
+    },
+    "responses": {
+      "ErrorValidacion": {
+        "description": "Datos inválidos. `details` indica cada campo.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "validacion": {
+                "value": {
+                  "ok": false,
+                  "status": 400,
+                  "message": "Los datos enviados no son válidos.",
+                  "details": [
+                    {
+                      "campo": "titulo",
+                      "mensaje": "El título no puede estar vacío."
+                    },
+                    {
+                      "campo": "categoriaId",
+                      "mensaje": "La categoría indicada no existe."
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "NoEncontrado": {
+        "description": "El recurso no existe.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "noEncontrado": {
+                "value": {
+                  "ok": false,
+                  "status": 404,
+                  "message": "El incidente no existe.",
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "DemasiadasPeticiones": {
+        "description": "Se superó el límite de peticiones por IP. Los contadores son independientes: global (todas las rutas salvo `/health`), escrituras (POST, PUT y PATCH) y asistente. Las peticiones inválidas también cuentan.",
+        "headers": {
+          "Retry-After": {
+            "description": "Segundos que hay que esperar antes de reintentar.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "RateLimit": {
+            "description": "Estado del cupo, en el formato estándar de la IETF (borrador 7).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "general": {
+                "value": {
+                  "ok": false,
+                  "status": 429,
+                  "message": "Hiciste demasiadas solicitudes en poco tiempo. Espera unos segundos e inténtalo de nuevo.",
+                  "details": {
+                    "reintentarEnSegundos": 42
+                  }
+                }
+              },
+              "asistente": {
+                "value": {
+                  "ok": false,
+                  "status": 429,
+                  "message": "Consultaste al asistente demasiadas veces seguidas. Espera un momento antes de volver a intentarlo.",
+                  "details": {
+                    "reintentarEnSegundos": 30
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ServicioNoDisponible": {
+        "description": "Un servicio del que depende la API no responde.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "baseDatos": {
+                "value": {
+                  "ok": false,
+                  "status": 503,
+                  "message": "La base de datos no responde.",
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "ServicioExternoFallido": {
+        "description": "n8n, Qdrant o el modelo de IA fallaron, o n8n respondió algo inválido. Mensaje fijo y seguro: sin secretos, trazas ni detalles internos. La consulta queda en estado Error.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "asistente": {
+                "value": {
+                  "ok": false,
+                  "status": 502,
+                  "message": "El asistente no está disponible por ahora.",
+                  "details": {
+                    "consultaId": 12
+                  }
+                }
+              },
+              "procesamiento": {
+                "value": {
+                  "ok": false,
+                  "status": 502,
+                  "message": "El asistente no pudo procesar la consulta.",
+                  "details": {
+                    "consultaId": 12
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ServicioExternoLento": {
+        "description": "n8n superó `N8N_TIMEOUT_MS`. La consulta queda en estado Error.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "timeout": {
+                "value": {
+                  "ok": false,
+                  "status": 504,
+                  "message": "El asistente no respondió a tiempo.",
+                  "details": {
+                    "consultaId": 12
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "NoAutenticado": {
+        "description": "No hay sesión, o la sesión venció o no es válida. Hay que iniciar sesión.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "ejemplo": {
+                "value": {
+                  "ok": false,
+                  "status": 401,
+                  "message": "Debes iniciar sesión para continuar.",
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "Prohibido": {
+        "description": "La sesión es válida pero el rol no permite la acción, o el origen de la petición no está permitido.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "ejemplo": {
+                "value": {
+                  "ok": false,
+                  "status": 403,
+                  "message": "No tienes permiso para realizar esta acción.",
+                  "details": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "ok",
+          "status",
+          "message",
+          "details"
+        ],
+        "properties": {
+          "ok": {
+            "const": false
+          },
+          "status": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DetalleError"
+                }
+              },
+              {
+                "$ref": "#/components/schemas/DetalleConsulta"
+              },
+              {
+                "$ref": "#/components/schemas/DetalleReintento"
+              }
+            ]
+          }
+        }
+      },
+      "DetalleError": {
+        "type": "object",
+        "required": [
+          "campo",
+          "mensaje"
+        ],
+        "properties": {
+          "campo": {
+            "type": "string"
+          },
+          "mensaje": {
+            "type": "string"
+          }
+        }
+      },
+      "Referencia": {
+        "type": "object",
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        }
+      },
+      "Salud": {
+        "type": "object",
+        "required": [
+          "servicio",
+          "estado",
+          "baseDatos",
+          "fecha"
+        ],
+        "properties": {
+          "servicio": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "baseDatos": {
+            "type": "string"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Catalogos": {
+        "type": "object",
+        "required": [
+          "categorias",
+          "estados",
+          "prioridades",
+          "usuarios"
+        ],
+        "properties": {
+          "categorias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Referencia"
+            }
+          },
+          "estados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Referencia"
+            }
+          },
+          "prioridades": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Referencia"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "nivel"
+                  ],
+                  "properties": {
+                    "nivel": {
+                      "type": "integer",
+                      "description": "1 es la menor."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "usuarios": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Referencia"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "rol"
+                  ],
+                  "properties": {
+                    "rol": {
+                      "enum": [
+                        "tecnico",
+                        "experto",
+                        "jefe_soporte"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "CategoriaNueva": {
+        "type": "object",
+        "required": [
+          "nombre"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        }
+      },
+      "IncidenteNuevo": {
+        "type": "object",
+        "required": [
+          "titulo",
+          "descripcion",
+          "categoriaId",
+          "prioridadId"
+        ],
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "descripcion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Se recorta con trim. Mismo límite que la consulta al asistente."
+          },
+          "categoriaId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "prioridadId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "usuarioId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Opcional y solo lo usa el administrador, para crear el incidente a nombre de otra persona. Para los demás roles se ignora: el incidente es de quien lo crea."
+          }
+        }
+      },
+      "Incidente": {
+        "type": "object",
+        "required": [
+          "id",
+          "titulo",
+          "descripcion",
+          "categoria",
+          "prioridad",
+          "estado",
+          "responsable",
+          "fechaCreacion",
+          "fechaResolucion"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "categoria": {
+            "$ref": "#/components/schemas/Referencia"
+          },
+          "prioridad": {
+            "$ref": "#/components/schemas/Referencia"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/Referencia"
+          },
+          "responsable": {
+            "$ref": "#/components/schemas/Referencia"
+          },
+          "fechaCreacion": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fechaResolucion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Nula hasta resolver."
+          }
+        }
+      },
+      "CambioEstado": {
+        "type": "object",
+        "required": [
+          "estadoId"
+        ],
+        "properties": {
+          "estadoId": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "CambioPrioridad": {
+        "type": "object",
+        "required": [
+          "prioridadId"
+        ],
+        "properties": {
+          "prioridadId": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "ArticuloNuevo": {
+        "type": "object",
+        "required": [
+          "titulo",
+          "problema",
+          "sintomas",
+          "causa",
+          "solucion",
+          "categoriaId"
+        ],
+        "properties": {
+          "titulo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "problema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000,
+            "description": "Se vectoriza para el embedding. Máximo 5000 caracteres."
+          },
+          "sintomas": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000,
+            "description": "Se vectoriza para el embedding. Máximo 5000 caracteres."
+          },
+          "causa": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000,
+            "description": "Se vectoriza para el embedding. Máximo 5000 caracteres."
+          },
+          "solucion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000,
+            "description": "No se vectoriza: viaja en el contexto que se entrega al asistente. Máximo 5000 caracteres."
+          },
+          "categoriaId": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "Articulo": {
+        "type": "object",
+        "required": [
+          "id",
+          "titulo",
+          "problema",
+          "sintomas",
+          "causa",
+          "solucion",
+          "categoria",
+          "activo",
+          "verificado",
+          "fechaCreacion",
+          "fechaActualizacion"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Es también el id del punto en Qdrant."
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "problema": {
+            "type": "string"
+          },
+          "sintomas": {
+            "type": "string"
+          },
+          "causa": {
+            "type": "string"
+          },
+          "solucion": {
+            "type": "string"
+          },
+          "categoria": {
+            "$ref": "#/components/schemas/Referencia"
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "verificado": {
+            "type": "boolean"
+          },
+          "fechaCreacion": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fechaActualizacion": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CambioEstadoArticulo": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "activo": {
+            "type": "boolean",
+            "description": "false desactiva el artículo (borrado lógico)."
+          },
+          "verificado": {
+            "type": "boolean",
+            "description": "true marca el artículo como verificado por un experto."
+          }
+        }
+      },
+      "ResumenIndexacion": {
+        "type": "object",
+        "required": [
+          "total",
+          "indexados",
+          "retirados",
+          "errores"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "indexados": {
+            "type": "integer"
+          },
+          "retirados": {
+            "type": "integer",
+            "description": "Vectores retirados de Qdrant (solo al sincronizar un artículo que dejó de ser indexable)."
+          },
+          "errores": {
+            "type": "integer"
+          }
+        }
+      },
+      "SolicitudAsistencia": {
+        "type": "object",
+        "required": [
+          "descripcion"
+        ],
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Texto a consultar. Se trata siempre como dato, nunca como instrucción."
+          }
+        }
+      },
+      "FuenteAsistencia": {
+        "type": "object",
+        "required": [
+          "articuloId",
+          "titulo",
+          "similitud"
+        ],
+        "properties": {
+          "articuloId": {
+            "type": "integer"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "similitud": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "RespuestaAsistencia": {
+        "type": "object",
+        "required": [
+          "consultaId",
+          "respuestaId",
+          "estado",
+          "solucion",
+          "pasos",
+          "fuentes",
+          "mensaje"
+        ],
+        "properties": {
+          "consultaId": {
+            "type": "integer"
+          },
+          "respuestaId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Identificador de la respuesta guardada: es el que se usa en `POST /respuestas/{id}/calificacion`. Nulo cuando no hay respuesta (`Sin resultados`)."
+          },
+          "estado": {
+            "enum": [
+              "Respondida",
+              "Sin resultados"
+            ]
+          },
+          "solucion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pasos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fuentes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FuenteAsistencia"
+            }
+          },
+          "mensaje": {
+            "type": "string"
+          }
+        }
+      },
+      "Consulta": {
+        "type": "object",
+        "required": [
+          "id",
+          "descripcion",
+          "estado",
+          "mensajeError",
+          "fechaCreacion",
+          "fechaRespuesta",
+          "respuesta"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "estado": {
+            "enum": [
+              "Pendiente",
+              "Respondida",
+              "Sin resultados",
+              "Error"
+            ]
+          },
+          "mensajeError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fechaCreacion": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fechaRespuesta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "respuesta": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RespuestaGuardada"
+              }
+            ],
+            "description": "Nula si la consulta no quedó Respondida."
+          }
+        }
+      },
+      "RespuestaGuardada": {
+        "type": "object",
+        "required": [
+          "id",
+          "solucion",
+          "pasos",
+          "fuentes",
+          "calificacion"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "solucion": {
+            "type": "string"
+          },
+          "pasos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mensaje": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fuentes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FuenteAsistencia"
+            }
+          },
+          "calificacion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Calificacion"
+              }
+            ]
+          }
+        }
+      },
+      "CalificacionNueva": {
+        "type": "object",
+        "required": [
+          "puntuacion"
+        ],
+        "properties": {
+          "puntuacion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comentario": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "Opcional. Un texto vacío o en blanco se guarda como nulo."
+          }
+        }
+      },
+      "Calificacion": {
+        "type": "object",
+        "required": [
+          "puntuacion",
+          "comentario",
+          "fechaCreacion"
+        ],
+        "properties": {
+          "puntuacion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comentario": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fechaCreacion": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IndicadorAnalitico": {
+        "type": "object",
+        "description": "Forma definida por Dev C en INC-16.",
+        "additionalProperties": true
+      },
+      "SolicitudN8n": {
+        "type": "object",
+        "required": [
+          "consultaId",
+          "descripcion",
+          "topK",
+          "umbral"
+        ],
+        "properties": {
+          "consultaId": {
+            "type": "integer"
+          },
+          "descripcion": {
+            "type": "string",
+            "description": "Ya recortada y validada por Express."
+          },
+          "topK": {
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 5
+          },
+          "umbral": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "RespuestaN8n": {
+        "type": "object",
+        "required": [
+          "estado",
+          "solucion",
+          "pasos",
+          "fuentes",
+          "mensaje"
+        ],
+        "properties": {
+          "estado": {
+            "enum": [
+              "RESPONDIDA",
+              "SIN_RESULTADOS",
+              "ERROR"
+            ]
+          },
+          "solucion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pasos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fuentes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "articuloId",
+                "similitud"
+              ],
+              "properties": {
+                "articuloId": {
+                  "type": "integer"
+                },
+                "similitud": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            }
+          },
+          "mensaje": {
+            "type": "string"
+          }
+        }
+      },
+      "DetalleConsulta": {
+        "type": "object",
+        "required": [
+          "consultaId"
+        ],
+        "description": "Se incluye en los errores 502 y 504 del asistente: la consulta quedó guardada en estado Error y se puede ver en el historial.",
+        "properties": {
+          "consultaId": {
+            "type": "integer"
+          }
+        }
+      },
+      "DetalleReintento": {
+        "type": "object",
+        "required": [
+          "reintentarEnSegundos"
+        ],
+        "description": "Se incluye en los errores 429: segundos que conviene esperar antes de reintentar.",
+        "properties": {
+          "reintentarEnSegundos": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "Sesion": {
+        "type": "object",
+        "required": [
+          "id",
+          "nombre",
+          "correo",
+          "rol"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "correo": {
+            "type": "string",
+            "format": "email"
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "usuario",
+              "admin",
+              "tecnico",
+              "experto",
+              "jefe_soporte"
+            ]
+          }
+        }
+      },
+      "UsuarioAdmin": {
+        "type": "object",
+        "required": [
+          "id",
+          "nombre",
+          "correo",
+          "rol",
+          "activo"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "correo": {
+            "type": "string",
+            "format": "email"
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "usuario",
+              "admin",
+              "tecnico",
+              "experto",
+              "jefe_soporte"
+            ]
+          },
+          "activo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CambioRol": {
+        "type": "object",
+        "required": [
+          "rol"
+        ],
+        "properties": {
+          "rol": {
+            "type": "string",
+            "enum": [
+              "usuario",
+              "admin"
+            ]
+          }
+        }
+      },
+      "Registro": {
+        "type": "object",
+        "required": [
+          "nombre",
+          "correo",
+          "contrasena"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "correo": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 150
+          },
+          "contrasena": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72,
+            "description": "Entre 8 caracteres y 72 bytes."
+          }
+        }
+      },
+      "PerfilNuevo": {
+        "type": "object",
+        "required": [
+          "nombre",
+          "correo"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "correo": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 150
+          },
+          "contrasenaActual": {
+            "type": "string",
+            "description": "Obligatoria solo si se envía `nuevaContrasena`."
+          },
+          "nuevaContrasena": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72,
+            "description": "Entre 8 caracteres y 72 bytes."
+          }
+        }
+      },
+      "Credenciales": {
+        "type": "object",
+        "required": [
+          "correo",
+          "contrasena"
+        ],
+        "properties": {
+          "correo": {
+            "type": "string",
+            "format": "email"
+          },
+          "contrasena": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

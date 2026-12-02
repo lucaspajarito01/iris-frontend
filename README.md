@@ -82,9 +82,11 @@ iris-frontend/
 │       └── asistente.view.js         # Consulta inteligente, historial por caso y valoración 1–5
 └── tests/
     ├── support/test-fixtures.js      # Datos aislados exclusivamente para pruebas automatizadas
+    ├── support/openapi.backend.json  # Copia de docs/openapi.json del backend; se actualiza al cambiar el contrato
     ├── frontend-unit.test.js         # Pruebas unitarias de paleta, curvas SVG y control por rol
     ├── frontend-integration.test.js  # Integración E2E contra el contrato OpenAPI 3.1 y bloqueo sin backend
-    └── frontend-dom-views.test.js    # Montaje de todas las vistas por rol y ausencia de URLs técnicas
+    ├── frontend-dom-views.test.js    # Montaje de todas las vistas por rol y ausencia de URLs técnicas
+    └── frontend-contract.test.js     # Cada ruta del cliente existe en el contrato OpenAPI del backend
 ```
 
 ---
