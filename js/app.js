@@ -29,6 +29,7 @@ import {
   closeModal,
 } from './ui.js';
 import { renderLoginView } from './views/login.view.js';
+import { mostrarIntro } from './intro.js';
 import { renderDashboardView } from './views/dashboard.view.js';
 import { renderIncidentesView } from './views/incidentes.view.js';
 import { renderConocimientoView } from './views/conocimiento.view.js';
@@ -627,6 +628,7 @@ export async function mountActiveRoute() {
 }
 
 async function bootstrapApp() {
+  const intro = mostrarIntro();
   applyTheme(appState.theme);
 
   const progressBar = document.getElementById('http-progress');
@@ -701,6 +703,9 @@ async function bootstrapApp() {
   }
 
   await mountActiveRoute();
+
+  if (appState.currentUser) intro.descartar();
+  else await intro.revelar();
 }
 
 if (typeof document !== 'undefined' && document.getElementById('main-view')) {
