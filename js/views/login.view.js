@@ -279,12 +279,10 @@ export function renderLoginView(
   );
 
   const hero = el('div', { className: 'auth-hero' }, [
-    el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem' } }, [
-      el('span', { className: 'auth-hero__badge' }, [createIcon('spark', 15), 'Plataforma IRIS']),
-      themeBtn,
-    ]),
+    el('div', { style: { display: 'flex', justifyContent: 'flex-end' } }, [themeBtn]),
+    el('img', { className: 'auth-hero__logo', src: './assets/branding/logo-iris.png', alt: 'IRIS · Asistencia técnica inteligente' }),
     el('div', {}, [
-      el('h1', { style: { margin: '0 0 0.7rem', fontSize: 'clamp(1.65rem, 2.6vw, 2.2rem)', color: '#CCD0CF', lineHeight: '1.15' } }, 'Soporte Tecnológico Inteligente'),
+      el('h1', { style: { margin: '0 0 0.7rem', fontSize: 'clamp(1.65rem, 2.6vw, 2.2rem)', color: '#CCD0CF', lineHeight: '1.15' } }, 'Intelligent Response & Incident System'),
       el(
         'p',
         { className: 'text-justify', style: { margin: 0, fontSize: '0.93rem', color: '#9BA8AB', lineHeight: '1.65' } },
