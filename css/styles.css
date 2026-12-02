@@ -432,9 +432,9 @@ body.sidebar-collapsed {
   flex-shrink: 0;
 }
 
-.status-dot--local {
-  background: var(--state-info);
-  box-shadow: 0 0 8px rgba(123, 199, 221, 0.6);
+.status-dot--offline {
+  background: var(--state-danger);
+  box-shadow: 0 0 8px rgba(239, 107, 115, 0.65);
 }
 
 @media (min-width: 1024px) {
@@ -1855,12 +1855,6 @@ body.theme-light .auth-hero p {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
-.auth-quick-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.55rem;
-}
-
 .theme-toggle-card {
   display: flex;
   align-items: center;
@@ -1879,8 +1873,5 @@ body.theme-light .auth-hero p {
   .auth-hero {
     border-right: none;
     border-bottom: 1px solid var(--glass-border);
-  }
-  .auth-quick-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

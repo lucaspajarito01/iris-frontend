@@ -1,17 +1,14 @@
 /**
- * IRIS · Enrutador Principal SPA, Control de Acceso por Rol y Experiencia Ejecutiva
- * Jamás expone direcciones de red, puertos ni rutas técnicas en la interfaz.
+ * IRIS · Enrutador Principal SPA, Control de Acceso por Rol y Sincronización Estricta con Backend
+ * Jamás expone direcciones de red, puertos ni rutas técnicas en la interfaz y no opera sin backend sincronizado.
  */
 
 import {
-  CONFIG,
   ROUTES,
   getRoleGroup,
   getRoleLabel,
   getThemeMode,
   setThemeMode,
-  isDemoModeEnabled,
-  setDemoModeEnabled,
   isSidebarCollapsed,
   setSidebarCollapsed,
 } from './config.js';
@@ -25,6 +22,7 @@ import {
 import {
   el,
   clearContainer,
+  createAlert,
   createIcon,
   showToast,
   openModal,
@@ -125,6 +123,7 @@ const VIEW_META = Object.freeze({
 const appState = {
   catalogos: null,
   currentUser: null,
+  serviceReady: false,
   theme: getThemeMode(),
   currentRoute: ROUTES.LOGIN,
   currentQuery: {},
@@ -191,18 +190,20 @@ function toggleTheme() {
   return applyTheme(appState.theme === 'light' ? 'dark' : 'light');
 }
 
+async function checkServiceSync() {
+  try {
+    await irisApi.health();
+    appState.serviceReady = true;
+  } catch {
+    appState.serviceReady = false;
+  }
+  updateServiceIndicator();
+  return appState.serviceReady;
+}
+
 async function ensureCatalogos({ force = false } = {}) {
   if (appState.catalogos && !force) return appState.catalogos;
-  try {
-    appState.catalogos = await irisApi.obtenerCatalogos();
-  } catch {
-    appState.catalogos = {
-      categorias: [...CONFIG.CATALOGOS_REFERENCIA.categorias],
-      estados: [...CONFIG.CATALOGOS_REFERENCIA.estados],
-      prioridades: [...CONFIG.CATALOGOS_REFERENCIA.prioridades],
-      usuarios: [],
-    };
-  }
+  appState.catalogos = await irisApi.obtenerCatalogos();
   return appState.catalogos;
 }
 
@@ -232,7 +233,6 @@ function renderSidebarMenu() {
     navList.appendChild(el('li', {}, [link]));
   }
 
-  // Actualizar tarjeta del operador autenticado
   const avatar = document.getElementById('operator-avatar');
   const nameNode = document.getElementById('operator-name');
   if (avatar && appState.currentUser?.nombre) {
@@ -252,7 +252,7 @@ function renderSidebarMenu() {
 }
 
 export async function refreshSidebarCounts() {
-  if (!appState.currentUser) return;
+  if (!appState.currentUser || !appState.serviceReady) return;
   const incBadge = document.getElementById('nav-count-incidentes');
   const pendBadge = document.getElementById('nav-count-pendientes');
   const artBadge = document.getElementById('nav-count-articulos');
@@ -290,68 +290,77 @@ function updateServiceIndicator(mode = getConnectionMode()) {
   const text = document.getElementById('service-status-text');
   if (!dot || !text) return;
 
-  if (mode === 'local') {
-    dot.className = 'status-dot status-dot--local';
-    text.textContent = 'Modo autónomo activo';
+  if (!appState.serviceReady || mode === 'offline') {
+    dot.className = 'status-dot status-dot--offline';
+    text.textContent = 'Sin conexión con el servicio';
   } else {
     dot.className = 'status-dot';
-    text.textContent = 'Servicio en línea';
+    text.textContent = 'Servicio sincronizado';
   }
 }
 
 export function openPreferencesModal() {
-  const demoCheck = el('input', {
+  const lightCheck = el('input', {
     type: 'checkbox',
-    id: 'pref-local-mode',
-    checked: isDemoModeEnabled(),
+    id: 'pref-light-theme',
+    checked: appState.theme === 'light',
+  });
+  const compactCheck = el('input', {
+    type: 'checkbox',
+    id: 'pref-compact-sidebar',
+    checked: isSidebarCollapsed(),
   });
 
   const form = el(
     'form',
     {
-      onSubmit: async (ev) => {
+      onSubmit: (ev) => {
         ev.preventDefault();
-        setDemoModeEnabled(demoCheck.checked);
-        appState.catalogos = null;
+        applyTheme(lightCheck.checked ? 'light' : 'dark');
+        setSidebarCollapsed(compactCheck.checked);
+        document.body.classList.toggle('sidebar-collapsed', compactCheck.checked);
         closeModal();
-        await irisApi.health();
-        updateServiceIndicator();
-        await refreshSidebarCounts();
-        await mountActiveRoute();
-        showToast('Preferencias de operación actualizadas.', 'success');
+        showToast('Preferencias visuales actualizadas.', 'success');
       },
     },
     [
       el(
         'p',
         { className: 'text-justify', style: { margin: '0 0 0.9rem', fontSize: '0.86rem', color: 'var(--text-muted)' } },
-        'IRIS sincroniza automáticamente la información con el servicio central de soporte. Cuando trabajas sin conexión al servidor, puedes explorar y registrar actividades en modo autónomo con datos de demostración.',
+        'Personaliza la apariencia visual y la disposición del menú lateral en tu espacio de trabajo.',
       ),
       el(
         'label',
         {
           style: {
             display: 'flex',
-            alignItems: 'flex-start',
+            alignItems: 'center',
             gap: '0.7rem',
-            padding: '0.9rem 1rem',
+            padding: '0.85rem 1rem',
             borderRadius: '14px',
             border: '1px solid var(--glass-border)',
-            background: 'rgba(6, 20, 27, 0.35)',
+            background: 'rgba(6, 20, 27, 0.25)',
+            cursor: 'pointer',
+            marginBottom: '0.65rem',
+          },
+        },
+        [lightCheck, el('span', { style: { fontSize: '0.88rem', fontWeight: '600' } }, 'Activar modo claro diurno')],
+      ),
+      el(
+        'label',
+        {
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.7rem',
+            padding: '0.85rem 1rem',
+            borderRadius: '14px',
+            border: '1px solid var(--glass-border)',
+            background: 'rgba(6, 20, 27, 0.25)',
             cursor: 'pointer',
           },
         },
-        [
-          demoCheck,
-          el('span', { style: { fontSize: '0.85rem' } }, [
-            el('strong', { style: { display: 'block', color: 'var(--text-primary)', marginBottom: '0.2rem' } }, 'Trabajar en modo autónomo de demostración'),
-            el(
-              'span',
-              { className: 'text-justify', style: { display: 'block', color: 'var(--text-muted)' } },
-              'Permite utilizar todos los tableros, filtros, artículos y simulaciones de asistencia de manera inmediata sin requerir conexión externa.',
-            ),
-          ]),
-        ],
+        [compactCheck, el('span', { style: { fontSize: '0.88rem', fontWeight: '600' } }, 'Contraer menú lateral por defecto')],
       ),
       el('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '1.2rem' } }, [
         el('button', { type: 'button', className: 'btn btn--ghost', onClick: closeModal }, 'Cancelar'),
@@ -362,7 +371,7 @@ export function openPreferencesModal() {
 
   openModal({
     title: 'Preferencias del Espacio de Trabajo',
-    subtitle: 'Ajustes de experiencia y sincronización de datos',
+    subtitle: 'Ajustes de apariencia y navegación',
     content: form,
     size: 'sm',
   });
@@ -397,16 +406,13 @@ function setupInteractiveSidebar() {
   };
 
   mobileBtn?.addEventListener('click', () => {
-    const isOpen = document.body.classList.contains('sidebar-mobile-open');
-    setMobileDrawer(!isOpen);
+    setMobileDrawer(!document.body.classList.contains('sidebar-mobile-open'));
   });
 
   backdrop?.addEventListener('click', () => setMobileDrawer(false));
 
   sidebar?.addEventListener('click', (ev) => {
-    if (ev.target.closest('.nav-link')) {
-      setMobileDrawer(false);
-    }
+    if (ev.target.closest('.nav-link')) setMobileDrawer(false);
   });
 
   document.addEventListener('keydown', (ev) => {
@@ -416,8 +422,51 @@ function setupInteractiveSidebar() {
   });
 }
 
+function renderServiceBlockedState(mainView) {
+  mainView.appendChild(
+    el('section', { className: 'hud-panel' }, [
+      createAlert({
+        type: 'error',
+        title: 'Servicio central no disponible o sin sincronizar',
+        message:
+          'IRIS requiere conexión activa y sincronizada con el servidor principal para operar con datos reales. Verifica que el servicio esté en ejecución e inténtalo nuevamente.',
+        actions: [
+          el(
+            'button',
+            {
+              type: 'button',
+              className: 'btn btn--primary btn--sm',
+              onClick: async () => {
+                await retryFullSync();
+              },
+            },
+            '↻ Reintentar sincronización',
+          ),
+        ],
+      }),
+    ]),
+  );
+}
+
+async function retryFullSync() {
+  const ready = await checkServiceSync();
+  if (ready) {
+    try {
+      appState.currentUser = await irisApi.auth.yo();
+    } catch {
+      appState.currentUser = null;
+    }
+    if (appState.currentUser) {
+      renderSidebarMenu();
+      await refreshSidebarCounts();
+    }
+  }
+  await mountActiveRoute();
+}
+
 async function handleAuthenticated(user) {
   appState.currentUser = user;
+  appState.serviceReady = true;
   appState.catalogos = null;
   renderSidebarMenu();
   const target = getDefaultRouteForUser(user);
@@ -427,7 +476,11 @@ async function handleAuthenticated(user) {
 }
 
 async function handleLogout() {
-  await irisApi.auth.logout();
+  try {
+    await irisApi.auth.logout();
+  } catch {
+    // Limpiar sesión en memoria aunque falle la red
+  }
   appState.currentUser = null;
   appState.catalogos = null;
   window.history.replaceState(null, '', ROUTES.LOGIN);
@@ -441,7 +494,6 @@ export async function mountActiveRoute() {
 
   let { route, query } = parseHashLocation(window.location.hash);
 
-  // Guardián de autenticación y control de acceso por rol
   if (!appState.currentUser) {
     route = ROUTES.LOGIN;
   } else if (!isRouteAllowedForUser(route, appState.currentUser)) {
@@ -458,15 +510,17 @@ export async function mountActiveRoute() {
   const quickBtn = document.getElementById('btn-quick-incidente');
   const searchForm = document.getElementById('global-search-form');
   const roleGroup = getRoleGroup(appState.currentUser?.rol);
-  if (quickBtn) quickBtn.hidden = isAuthScreen || roleGroup === 'usuario';
-  if (searchForm) searchForm.hidden = isAuthScreen || roleGroup === 'usuario';
+  if (quickBtn) quickBtn.hidden = isAuthScreen || roleGroup === 'usuario' || !appState.serviceReady;
+  if (searchForm) searchForm.hidden = isAuthScreen || roleGroup === 'usuario' || !appState.serviceReady;
 
   clearContainer(mainView);
 
   if (isAuthScreen) {
     renderLoginView(mainView, {
       theme: appState.theme,
+      serviceReady: appState.serviceReady,
       onToggleTheme: toggleTheme,
+      onRetrySync: retryFullSync,
       onAuthenticated: handleAuthenticated,
     });
     return;
@@ -486,7 +540,20 @@ export async function mountActiveRoute() {
     }
   }
 
-  const catalogos = await ensureCatalogos();
+  if (!appState.serviceReady) {
+    renderServiceBlockedState(mainView);
+    return;
+  }
+
+  let catalogos;
+  try {
+    catalogos = await ensureCatalogos();
+  } catch {
+    appState.serviceReady = false;
+    updateServiceIndicator('offline');
+    renderServiceBlockedState(mainView);
+    return;
+  }
 
   if (route === ROUTES.PERFIL) {
     await renderPerfilView(mainView, {
@@ -567,12 +634,15 @@ async function bootstrapApp() {
   });
 
   onConnectionModeChange((mode) => {
+    if (mode === 'offline') appState.serviceReady = false;
+    else if (mode === 'online') appState.serviceReady = true;
     updateServiceIndicator(mode);
   });
 
   onAuthUnauthorized(() => {
     if (appState.currentUser) {
       appState.currentUser = null;
+      appState.catalogos = null;
       window.history.replaceState(null, '', ROUTES.LOGIN);
       mountActiveRoute();
     }
@@ -585,11 +655,10 @@ async function bootstrapApp() {
 
   document.getElementById('btn-refresh-view')?.addEventListener('click', async () => {
     appState.catalogos = null;
-    await irisApi.health();
-    updateServiceIndicator();
-    await refreshSidebarCounts();
-    await mountActiveRoute();
-    showToast('Información actualizada.', 'info', { durationMs: 2200 });
+    await retryFullSync();
+    if (appState.serviceReady) {
+      showToast('Información sincronizada con el servidor.', 'info', { durationMs: 2200 });
+    }
   });
 
   document.getElementById('btn-quick-incidente')?.addEventListener('click', () => {
@@ -608,11 +677,19 @@ async function bootstrapApp() {
     mountActiveRoute();
   });
 
-  await irisApi.health();
-  updateServiceIndicator();
-  appState.currentUser = await irisApi.auth.yo();
+  await checkServiceSync();
 
-  if (appState.currentUser) {
+  if (appState.serviceReady) {
+    try {
+      appState.currentUser = await irisApi.auth.yo();
+    } catch {
+      appState.currentUser = null;
+    }
+  } else {
+    appState.currentUser = null;
+  }
+
+  if (appState.currentUser && appState.serviceReady) {
     renderSidebarMenu();
     if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/' || window.location.hash === ROUTES.LOGIN) {
       window.history.replaceState(null, '', getDefaultRouteForUser(appState.currentUser));

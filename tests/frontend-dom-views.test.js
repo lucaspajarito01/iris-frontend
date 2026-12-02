@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildSeedStore, SEMILLA_FIJA } from '../js/seed-fallback.js';
+import { buildSeedStore, SEMILLA_FIJA } from './support/test-fixtures.js';
 import { renderDashboardView } from '../js/views/dashboard.view.js';
 import { renderIncidentesView } from '../js/views/incidentes.view.js';
 import { renderConocimientoView } from '../js/views/conocimiento.view.js';
@@ -232,6 +232,10 @@ describe('Validación Funcional de Vistas DOM, Enrutador y Gráficos SVG', () =>
         send(200, { ok: true, data: store.articulos });
         return;
       }
+      if (url.pathname === '/api/v1/usuarios') {
+        send(200, { ok: true, data: store.catalogos.usuarios });
+        return;
+      }
       if (url.pathname.endsWith('/consultas')) {
         send(200, { ok: true, data: [] });
         return;
@@ -323,10 +327,15 @@ describe('Validación Funcional de Vistas DOM, Enrutador y Gráficos SVG', () =>
     assert.ok(!rawHtml.includes('/api/v1'), 'index.html no debe mostrar /api/v1');
   });
 
-  it('4. Monta Login, Perfil (tema claro/oscuro), Interfaz Usuario, Interfaz Técnico/Experto y Paneles Admin sin rutas expuestas', async () => {
+  it('4. Monta Login (con bloqueo sin backend), Perfil, Usuario, Técnico/Experto y Paneles Admin sin rutas ni botones demo', async () => {
     const loginHost = document.createElement('main');
-    renderLoginView(loginHost, { theme: 'dark', onAuthenticated: () => {} });
+    renderLoginView(loginHost, { theme: 'dark', serviceReady: true, onAuthenticated: () => {} });
     assert.ok(loginHost.textContent.includes('Ingresar a IRIS'));
+    assert.ok(!loginHost.textContent.includes('Acceso rápido de demostración'));
+
+    const offlineLoginHost = document.createElement('main');
+    renderLoginView(offlineLoginHost, { theme: 'dark', serviceReady: false, onAuthenticated: () => {} });
+    assert.ok(offlineLoginHost.textContent.includes('Servicio central no sincronizado'));
 
     const perfilHost = document.createElement('main');
     await renderPerfilView(perfilHost, {

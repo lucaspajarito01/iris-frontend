@@ -15,9 +15,7 @@ export const PALETTE = Object.freeze({
 export const STORAGE_KEYS = Object.freeze({
   API_BASE_URL: 'iris_api_base_url',
   SIDEBAR_COLLAPSED: 'iris_sidebar_collapsed',
-  DEMO_MODE: 'iris_demo_mode',
   THEME: 'iris_theme',
-  DEMO_SESSION: 'iris_demo_session',
 });
 
 export const ROLES = Object.freeze({
@@ -142,15 +140,6 @@ export function resetApiBaseUrl() {
   return getApiBaseUrl();
 }
 
-export function isDemoModeEnabled() {
-  return readStorage(STORAGE_KEYS.DEMO_MODE) === 'true';
-}
-
-export function setDemoModeEnabled(enabled) {
-  writeStorage(STORAGE_KEYS.DEMO_MODE, enabled ? 'true' : null);
-  return Boolean(enabled);
-}
-
 export function isSidebarCollapsed() {
   return readStorage(STORAGE_KEYS.SIDEBAR_COLLAPSED) === 'true';
 }
@@ -170,44 +159,6 @@ export function setThemeMode(mode) {
   return next;
 }
 
-export function readDemoSessionUser() {
-  const raw = readStorage(STORAGE_KEYS.DEMO_SESSION);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && parsed.id ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-export function writeDemoSessionUser(user) {
-  writeStorage(STORAGE_KEYS.DEMO_SESSION, user ? JSON.stringify(user) : null);
-  return user || null;
-}
-
-export const CATALOGOS_REFERENCIA = Object.freeze({
-  categorias: Object.freeze([
-    Object.freeze({ id: 1, nombre: 'Software' }),
-    Object.freeze({ id: 2, nombre: 'Hardware' }),
-    Object.freeze({ id: 3, nombre: 'Conectividad' }),
-    Object.freeze({ id: 4, nombre: 'Aplicaciones' }),
-    Object.freeze({ id: 5, nombre: 'Servicios y accesos' }),
-  ]),
-  estados: Object.freeze([
-    Object.freeze({ id: 1, nombre: 'Abierto' }),
-    Object.freeze({ id: 2, nombre: 'En progreso' }),
-    Object.freeze({ id: 3, nombre: 'Resuelto' }),
-    Object.freeze({ id: 4, nombre: 'Cerrado' }),
-  ]),
-  prioridades: Object.freeze([
-    Object.freeze({ id: 1, nombre: 'Baja', nivel: 1 }),
-    Object.freeze({ id: 2, nombre: 'Media', nivel: 2 }),
-    Object.freeze({ id: 3, nombre: 'Alta', nivel: 3 }),
-    Object.freeze({ id: 4, nombre: 'Crítica', nivel: 4 }),
-  ]),
-});
-
 export const CONFIG = Object.freeze({
   APP_NAME: 'IRIS',
   APP_SUBTITLE: 'Centro Inteligente de Soporte y Analítica',
@@ -218,5 +169,4 @@ export const CONFIG = Object.freeze({
   PALETTE,
   ROUTES,
   STORAGE_KEYS,
-  CATALOGOS_REFERENCIA,
 });
