@@ -2,11 +2,11 @@
  * IRIS · Panel Administrativo Especializado
  * - mode = 'pendientes': Ventana aparte para revisar solicitudes pendientes, asignar prioridad/estado
  *                        y aprobar o declinar sugerencias de guías enviadas por usuarios y técnicos.
- * - mode = 'administracion': Gestión de usuarios, asignación de roles, alta de técnicos y nuevas áreas tecnológicas.
+ * - mode = 'administracion': Gestión de usuarios (roles usuario y admin) y alta de nuevas áreas tecnológicas.
  */
 
 import { getRoleLabel } from '../config.js';
-import { irisApi, ApiError } from '../api.js';
+import { irisApi } from '../api.js';
 import {
   el,
   clearContainer,
@@ -263,6 +263,7 @@ export async function renderAdminGestionView(
   container,
   {
     catalogos,
+    currentUser,
     onCatalogosChanged,
   },
 ) {
@@ -270,11 +271,8 @@ export async function renderAdminGestionView(
   const areaListHost = el('div', { className: 'chip-group', style: { marginTop: '0.85rem' } });
 
   const ROLE_OPTIONS = [
-    { value: 'usuario', label: 'Usuario (Interfaz Usuario)' },
-    { value: 'tecnico', label: 'Técnico (Interfaz Técnico/Experto)' },
-    { value: 'experto', label: 'Experto (Interfaz Técnico/Experto)' },
-    { value: 'jefe_soporte', label: 'Jefe de Soporte (Interfaz Admin)' },
-    { value: 'admin', label: 'Administrador (Interfaz Admin)' },
+    { value: 'usuario', label: 'Usuario (portal de asistencia)' },
+    { value: 'admin', label: 'Administrador (panel ejecutivo)' },
   ];
 
   async function loadUsuarios() {
@@ -314,6 +312,9 @@ export async function renderAdminGestionView(
                   {
                     className: 'inline-select',
                     'aria-label': `Asignar rol a ${u.nombre}`,
+                    // El backend rechaza (409) que un administrador cambie su propio rol.
+                    disabled: u.id === currentUser?.id,
+                    title: u.id === currentUser?.id ? 'No puedes cambiar tu propio rol.' : undefined,
                     onChange: async () => {
                       const nextRol = sel.value;
                       sel.disabled = true;
@@ -322,6 +323,7 @@ export async function renderAdminGestionView(
                         showToast(`Rol de ${u.nombre} actualizado a ${getRoleLabel(nextRol)}.`, 'success');
                         await loadUsuarios();
                       } catch (err) {
+                        sel.value = u.rol;
                         showToast(err.message || 'No se pudo actualizar el rol.', 'error');
                       } finally {
                         sel.disabled = false;
@@ -350,74 +352,6 @@ export async function renderAdminGestionView(
       areaListHost.appendChild(el('span', { className: 'hud-badge hud-badge--resolved' }, c.nombre));
     }
   }
-
-  /* ---- Formulario: Crear Usuario Técnico ---- */
-  const techAlert = el('div', {});
-  const tNombre = el('input', { type: 'text', name: 'nombre', className: 'field-control', maxLength: 100, placeholder: 'Nombre del técnico o experto', required: true });
-  const tCorreo = el('input', { type: 'email', name: 'correo', className: 'field-control', maxLength: 150, placeholder: 'tecnico@empresa.com', required: true });
-  const tPass = el('input', { type: 'password', name: 'contrasena', className: 'field-control', placeholder: 'Contraseña inicial (mín. 8 caracteres)', required: true });
-  const tRol = el(
-    'select',
-    { name: 'rol', className: 'field-control' },
-    [
-      el('option', { value: 'tecnico' }, 'Técnico'),
-      el('option', { value: 'experto' }, 'Experto'),
-      el('option', { value: 'jefe_soporte' }, 'Jefe de Soporte'),
-    ],
-  );
-  const tBtn = el('button', { type: 'submit', className: 'btn btn--primary' }, '+ Crear cuenta técnica');
-
-  const techForm = el(
-    'form',
-    {
-      noValidate: true,
-      style: { display: 'flex', flexDirection: 'column', gap: '0.85rem' },
-      onSubmit: async (ev) => {
-        ev.preventDefault();
-        clearContainer(techAlert);
-        const payload = {
-          nombre: tNombre.value.trim(),
-          correo: tCorreo.value.trim().toLowerCase(),
-          contrasena: tPass.value,
-          rol: tRol.value,
-        };
-        const errs = [];
-        if (!payload.nombre) errs.push({ campo: 'nombre', mensaje: 'Ingresa el nombre completo.' });
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.correo)) errs.push({ campo: 'correo', mensaje: 'Ingresa un correo válido.' });
-        if (payload.contrasena.length < 8) errs.push({ campo: 'contrasena', mensaje: 'Mínimo 8 caracteres.' });
-        if (errs.length > 0) {
-          applyFormErrors(techForm, errs);
-          return;
-        }
-        setBusy(tBtn, true, 'Creando...');
-        try {
-          const creado = await irisApi.usuarios.crear(payload);
-          tNombre.value = '';
-          tCorreo.value = '';
-          tPass.value = '';
-          showToast(`Cuenta creada para ${creado.nombre} (${getRoleLabel(creado.rol)}).`, 'success');
-          await loadUsuarios();
-        } catch (err) {
-          if (err instanceof ApiError && err.errors.length > 0) applyFormErrors(techForm, err.errors);
-          techAlert.appendChild(createAlert({ type: 'error', title: 'No se pudo crear la cuenta', message: err.message }));
-        } finally {
-          setBusy(tBtn, false);
-        }
-      },
-    },
-    [
-      techAlert,
-      el('div', { className: 'form-grid-2' }, [
-        el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Nombre completo *'), tNombre, el('span', { className: 'field-error', dataset: { errorFor: 'nombre' } })]),
-        el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Correo electrónico *'), tCorreo, el('span', { className: 'field-error', dataset: { errorFor: 'correo' } })]),
-      ]),
-      el('div', { className: 'form-grid-2' }, [
-        el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Contraseña temporal *'), tPass, el('span', { className: 'field-error', dataset: { errorFor: 'contrasena' } })]),
-        el('div', { className: 'field-group' }, [el('label', { className: 'field-label' }, 'Rol inicial *'), tRol]),
-      ]),
-      el('div', { style: { display: 'flex', justifyContent: 'flex-end' } }, [tBtn]),
-    ],
-  );
 
   /* ---- Formulario: Añadir Área Tecnológica ---- */
   const areaAlert = el('div', {});
@@ -466,34 +400,19 @@ export async function renderAdminGestionView(
   renderAreasChips(catalogos?.categorias || []);
 
   container.appendChild(
-    el('div', { className: 'rag-layout' }, [
-      el('section', { className: 'hud-panel' }, [
-        el('div', { className: 'section-header' }, [
-          el('div', {}, [
-            el('h2', { className: 'section-header__title' }, 'Crear Cuenta para Técnicos'),
-            el(
-              'p',
-              { className: 'section-header__desc text-justify' },
-              'Habilita nuevas credenciales para el personal técnico o experto, permitiendo que ingresen directamente a su panel de solicitudes y desempeño.',
-            ),
-          ]),
+    el('section', { className: 'hud-panel' }, [
+      el('div', { className: 'section-header' }, [
+        el('div', {}, [
+          el('h2', { className: 'section-header__title' }, 'Áreas Tecnológicas Activas'),
+          el(
+            'p',
+            { className: 'section-header__desc text-justify' },
+            'Añade nuevas áreas de especialidad para clasificar incidentes y guías de conocimiento en toda la plataforma.',
+          ),
         ]),
-        techForm,
       ]),
-      el('section', { className: 'hud-panel' }, [
-        el('div', { className: 'section-header' }, [
-          el('div', {}, [
-            el('h2', { className: 'section-header__title' }, 'Áreas Tecnológicas Activas'),
-            el(
-              'p',
-              { className: 'section-header__desc text-justify' },
-              'Añade nuevas áreas de especialidad para clasificar incidentes y guías de conocimiento en toda la plataforma.',
-            ),
-          ]),
-        ]),
-        areaForm,
-        areaListHost,
-      ]),
+      areaForm,
+      areaListHost,
     ]),
   );
 
@@ -505,7 +424,7 @@ export async function renderAdminGestionView(
           el(
             'p',
             { className: 'section-header__desc text-justify' },
-            'Asigna el rol correspondiente a cada integrante: Técnico y Experto comparten su panel operativo; Jefe de Soporte y Administrador comparten el panel ejecutivo; Usuario accede a su portal de asistencia.',
+            'Asigna el rol de cada integrante: Administrador accede al panel ejecutivo y Usuario a su portal de asistencia. Tu propio rol no se puede modificar.',
           ),
         ]),
       ]),
