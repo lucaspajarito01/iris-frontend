@@ -1,4 +1,4 @@
-# IRIS Frontend · Plataforma Inteligente de Soporte y Analítica Operativa
+# IRIS Frontend · Intelligent Response & Incident System
 
 Aplicación web modular construida en **HTML5, CSS3 y JavaScript puro (ES2022+ sin dependencias externas)** bajo el modelo visual **Ejecutivo Liquid-Glass**, diseñada como interfaz oficial orientada al cliente dentro del ecosistema **IRIS** (`Frontend → Express API REST → MySQL 8 / n8n / Qdrant / Gemini`).
 
