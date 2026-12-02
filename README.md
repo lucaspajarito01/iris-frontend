@@ -113,6 +113,14 @@ npm test
 
 ---
 
+## Despliegue
+
+- **Frontend:** GitHub Pages desde `main`, con el dominio `app.lordepre.com` (archivo `CNAME` en la raíz).
+- **API:** `https://api.lordepre.com/api/v1`, servida por `iris-backend` (ver su `docs/despliegue.md`).
+- El cliente elige la URL de la API según el dominio: en `app.lordepre.com` usa la de producción y en cualquier otro (por ejemplo `localhost:5500`) usa `http://localhost:3000/api/v1`. Frontend y API deben ser del mismo sitio (`lordepre.com`) para que viaje la cookie de sesión. El backend debe tener `CORS_ORIGINS=https://app.lordepre.com`.
+
+---
+
 ## Flujo de Ramas y Convenciones Git
 
 - `main`: Rama estable de entrega final (protegida).
